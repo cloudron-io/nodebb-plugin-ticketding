@@ -1,0 +1,6 @@
+{
+	"notificationType-topic-assign": "When a ticket or topic is assigned to you",
+	"notificationType-topic-assign-stale": "Daily digest of tickets assigned to you that need attention",
+	"notificationType-internalnotes-note": "When an internal note is added to a topic you are watching",
+	"notificationType-ticketding-status": "When your ticket becomes stale or is closed automatically"
+}

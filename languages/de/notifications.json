@@ -1,0 +1,6 @@
+{
+	"notificationType-topic-assign": "Wenn dir ein Ticket oder Thema zugewiesen wird",
+	"notificationType-topic-assign-stale": "Tägliche Übersicht über dir zugewiesene Tickets, die Aufmerksamkeit brauchen",
+	"notificationType-internalnotes-note": "Wenn eine interne Notiz zu einem beobachteten Thema hinzugefügt wird",
+	"notificationType-ticketding-status": "Wenn dein Ticket inaktiv wird oder automatisch geschlossen wird"
+}

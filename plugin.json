@@ -1,0 +1,39 @@
+{
+	"id": "nodebb-plugin-ticketding",
+	"name": "Ticketding",
+	"description": "Ticketing for NodeBB: ticket categories, status lifecycle, accepted answers, internal notes, assignments and a /tickets dashboard",
+	"url": "https://github.com/cloudron-io/nodebb-plugin-ticketding",
+	"library": "./library.js",
+	"hooks": [
+		{ "hook": "static:app.load", "method": "init" },
+		{ "hook": "static:api.routes", "method": "addRoutes" },
+		{ "hook": "filter:admin.header.build", "method": "addAdminNavigation" },
+		{ "hook": "filter:navigation.available", "method": "addNavigation" },
+		{ "hook": "filter:topics.get", "method": "onTopicsGet" },
+		{ "hook": "filter:topic.build", "method": "onTopicBuild" },
+		{ "hook": "filter:topic.getPosts", "method": "onTopicGetPosts" },
+		{ "hook": "filter:topic.thread_tools", "method": "addThreadTools" },
+		{ "hook": "filter:post.tools", "method": "addPostTools" },
+		{ "hook": "filter:post.getPostSummaryByPids", "method": "onPostSummaries" },
+		{ "hook": "filter:topicEvents.init", "method": "registerTopicEvents" },
+		{ "hook": "filter:user.notificationTypes", "method": "registerNotificationTypes" },
+		{ "hook": "filter:rewards.conditions", "method": "getRewardConditions" },
+		{ "hook": "action:topic.save", "method": "onTopicSave" },
+		{ "hook": "action:topic.reply", "method": "onTopicReply" },
+		{ "hook": "action:topic.move", "method": "onTopicMove" },
+		{ "hook": "action:topics.purge", "method": "onTopicsPurge" }
+	],
+	"scss": [
+		"scss/ticketding.scss"
+	],
+	"scripts": [
+		"public/lib/main.js"
+	],
+	"modules": {
+		"../admin/plugins/ticketding.js": "./public/lib/admin.js",
+		"../client/tickets.js": "./public/lib/tickets.js",
+		"ticketding/assign-modal.js": "./public/lib/modules/assign-modal.js"
+	},
+	"templates": "templates",
+	"languages": "languages"
+}

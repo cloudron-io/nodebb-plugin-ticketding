@@ -1,0 +1,43 @@
+# Technical reference
+
+## Database keys
+
+| Key | Type | Description |
+|-----|------|-------------|
+| `topic:<tid>` → `isTicket` | Field | `1` ticket, `0` was a ticket, missing never was |
+| `topic:<tid>` → `ticketStatus`, `ticketStatusAt`, `ticketStatusBy` | Fields | Current status, when and by whom (0 = automation) |
+| `topic:<tid>` → `ticketAnswerPid` | Field | Accepted answer |
+| `topic:<tid>` → `ticketCreatedAt`, `ticketFirstResponseAt`, `ticketLastStaffReplyAt`, `ticketLastOpReplyAt` | Fields | Timestamps |
+| `topic:<tid>` → `ticketLockedByPlugin` | Field | `1` when the plugin locked the topic; reopening unlocks only then |
+| `topic:<tid>` → `ticketAssignee`, `ticketAssigneeType` | Fields | uid or group name, `user` or `group` |
+| `ticketding:tids` | Sorted set | All tickets, score = created |
+| `ticketding:status:<status>` | Sorted set | Tickets per status, score = `ticketStatusAt` |
+| `ticketding:unassigned` | Sorted set | Tickets without assignee |
+| `ticketding:assignee:uid:<uid>`, `ticketding:assignee:group:<name>` | Sorted set | Assigned topics, score = assignment time |
+| `ticketding:note:<id>`, `ticketding:notes:tid:<tid>` | Hash, sorted set | Internal notes |
+| `global` → `nextTicketdingNoteId` | Field | Note id counter |
+| `ticketding:cron` → `lastDigest` | Field | Local date of the last digest |
+| `ticketding:import` | Hash | Results of the last imports |
+
+## API endpoints
+
+Prefix `/api/v3/plugins/ticketding`. "Staff" per ACP settings.
+
+| Method | Path | Who |
+|--------|------|-----|
+| GET | `/tickets?queue&status&cid&q&sort&page` | logged in (non-staff: own tickets) |
+| POST | `/tickets/bulk` `{ tids, action: status\|assign\|unassign, value }` | staff |
+| GET | `/tickets/:tid` | logged in |
+| PUT | `/tickets/:tid/status` `{ status }` | staff |
+| PUT | `/tickets/:tid/convert` `{ isTicket }` | staff |
+| PUT / DELETE | `/tickets/:tid/answer` `{ pid }` | author (if enabled) or staff |
+| GET / PUT / DELETE | `/topics/:tid/assignee` `{ type, id }` | staff |
+| GET / POST | `/topics/:tid/notes` `{ content }` | staff |
+| DELETE | `/topics/:tid/notes/:noteId` | staff |
+| GET | `/assignable-users`, `/groups/search?query` | staff |
+| POST | `/automation/run` | admin |
+| GET | `/import`; POST `/import/qanda`, `/import/internalnotes` | admin |
+
+## Hooks fired
+
+`action:ticketding.opened`, `action:ticketding.unticket`, `action:ticketding.status` (`{ tid, from, to, uid, auto }`), `action:ticketding.assign`, `action:ticketding.answer`.
