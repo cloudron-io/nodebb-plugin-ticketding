@@ -10,7 +10,9 @@
   },
   "scripts": {
     "lint": "eslint .",
-    "test": "node --test test/*.test.js"
+    "test": "node --test test/*.test.js",
+    "dev": "scripts/dev.sh",
+    "dev:reset": "scripts/dev.sh --reset"
   },
   "devDependencies": {
     "eslint": "^9.0.0"

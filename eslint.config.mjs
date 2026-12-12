@@ -1,7 +1,7 @@
 // Minimal ESLint config for NodeBB plugin (style guide: https://docs.nodebb.org/development/style-guide/)
 // Run: npm run lint
 export default [
-	{ ignores: ['eslint.config.mjs'] },
+	{ ignores: ['eslint.config.mjs', '.dev/'] },
 	// Node/CommonJS (library, lib/*.js) — default
 	{
 		languageOptions: {

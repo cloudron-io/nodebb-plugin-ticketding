@@ -22,3 +22,6 @@ test/
 renovate.json5
 eslint.config.mjs
 AGENTS.md
+scripts/
+.devcontainer/
+.dev/

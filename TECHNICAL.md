@@ -42,6 +42,22 @@ Prefix `/api/v3/plugins/ticketding`. "Staff" per ACP settings.
 
 `action:ticketding.opened`, `action:ticketding.unticket`, `action:ticketding.status` (`{ tid, from, to, uid, auto }`), `action:ticketding.assign`, `action:ticketding.answer`.
 
+## Local development
+
+`npm run dev` starts a forum at <http://localhost:4567> with this plugin linked and the e2e data seeded, then runs NodeBB's watch mode: edits to the plugin rebuild assets and restart NodeBB.
+
+- First run clones the NodeBB version pinned in `.github/workflows/test.yml` into `.dev/nodebb` and seeds the forum (about 5 minutes). Later runs keep the data.
+- `npm run dev:reset` wipes Redis and seeds again.
+- On the host it needs Docker (Redis runs in the `ticketding-dev-redis` container on port 16379), git and yq.
+- In VS Code, "Dev Containers: Reopen in Container" gives Node, Redis and yq; then run `npm run dev` in its terminal.
+
+| User | Password | Role |
+| --- | --- | --- |
+| admin | `ticketding-dev-1` | admin |
+| alex | `ticketding-test-1` | staff (global moderator) |
+| mara | `ticketding-test-1` | ticket author |
+| tobi | `ticketding-test-1` | other user |
+
 ## Tests
 
 - `npm test`: unit tests for the status rules.
