@@ -10,6 +10,7 @@ export default [
 			globals: {
 				require: 'readonly',
 				module: 'readonly',
+				nodebb: 'readonly',
 				exports: 'writable',
 				__dirname: 'readonly',
 				__filename: 'readonly',
