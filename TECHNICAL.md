@@ -41,3 +41,14 @@ Prefix `/api/v3/plugins/ticketding`. "Staff" per ACP settings.
 ## Hooks fired
 
 `action:ticketding.opened`, `action:ticketding.unticket`, `action:ticketding.status` (`{ tid, from, to, uid, auto }`), `action:ticketding.assign`, `action:ticketding.answer`.
+
+## Tests
+
+- `npm test`: unit tests for the status rules.
+- `test/e2e/run.sh <nodebb-checkout>`: installs a fresh forum with the plugin against an empty Redis (`REDIS_HOST`, `REDIS_PORT`, `REDIS_CLI`, `NODEBB_PORT`) and runs the whole ticket lifecycle over the HTTP API. CI runs it against the newest NodeBB and the oldest supported one.
+
+## Releases
+
+1. Rename `## [Unreleased]` in `CHANGELOG.md` to `## [x.y.z] - YYYY-MM-DD` and set `version` in `package.json`.
+2. Commit, tag `x.y.z` (no `v`), push the tag.
+3. `.github/workflows/release.yml` runs the tests, publishes to npm with provenance and creates the GitHub release from the changelog entry.

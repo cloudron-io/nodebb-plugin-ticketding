@@ -16,3 +16,9 @@ sftp-config.json
 
 # Optional: exclude audit doc from package (uncomment if desired)
 # NODEBB_STANDARDS_AUDIT.md
+
+# Tests and repo tooling
+test/
+renovate.json5
+eslint.config.mjs
+AGENTS.md
