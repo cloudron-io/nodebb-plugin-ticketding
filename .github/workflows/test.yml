@@ -71,6 +71,7 @@ jobs:
           npm install --no-audit --no-fund
 
       - name: End-to-end test
+        timeout-minutes: 15
         env:
           E2E_STATE: ${{ runner.temp }}/e2e
         run: |

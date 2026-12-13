@@ -16,6 +16,9 @@ LOG="${E2E_STATE}/nodebb.log"
 
 redis() { ${REDIS_CLI} "$@"; }
 
+step() { echo "== $(date +%T) $*"; }
+
+step "nodebb setup"
 redis FLUSHALL >/dev/null
 cd "${NODEBB_DIR}"
 rm -f config.json
@@ -28,6 +31,7 @@ ln -sfn "${PLUGIN_DIR}" node_modules/nodebb-plugin-ticketding
 redis HSET config postDelay 0 newbiePostDelay 0 initialPostDelay 0 newbieReputationThreshold 0 postQueue 0 >/dev/null
 redis HSET settings:ticketding cid_5 on staleReplyUid 1 staleReplyText "We have not heard back from you. This ticket closes in 14 days unless you reply." >/dev/null
 
+step "nodebb build"
 ./nodebb build > "${E2E_STATE}/build.log" 2>&1
 start_server() {
 	node app.js >> "${LOG}" 2>&1 &
@@ -39,13 +43,25 @@ start_server() {
 	done
 	echo "NodeBB did not start"; exit 1
 }
+stop_server() {
+	kill ${SERVER}
+	for _ in $(seq 1 30); do
+		kill -0 ${SERVER} 2>/dev/null || return 0
+		sleep 1
+	done
+	echo "NodeBB did not stop, killing it"
+	kill -9 ${SERVER}
+}
 [[ -n "${KEEP_SERVER:-}" ]] || trap 'kill ${SERVER} 2>/dev/null || true' EXIT
 
+step "start"
 start_server 1
+step "setup.mjs"
 (cd "${PLUGIN_DIR}/test/e2e" && node setup.mjs)
 # setup.mjs writes topic hashes straight to Redis; a restart drops NodeBB's in-memory object cache
-kill ${SERVER}
-wait ${SERVER} 2>/dev/null || true
+step "restart"
+stop_server
 start_server 2
+step "flow.mjs"
 cd "${PLUGIN_DIR}/test/e2e"
 node flow.mjs || { grep -iE "error|ticketding" "${LOG}" | tail -40; exit 1; }

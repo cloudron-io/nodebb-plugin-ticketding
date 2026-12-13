@@ -21,7 +21,7 @@ export async function login(username, password) {
 		if (method !== 'GET' && s.csrf) {
 			headers['x-csrf-token'] = s.csrf;
 		}
-		const res = await fetch(BASE + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body), redirect: 'manual' });
+		const res = await fetch(BASE + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body), redirect: 'manual', signal: AbortSignal.timeout(30000) });
 		for (const c of res.headers.getSetCookie()) {
 			const [pair] = c.split(';');
 			const i = pair.indexOf('=');
