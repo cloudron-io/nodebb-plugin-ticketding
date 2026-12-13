@@ -135,6 +135,5 @@
 	"notif.closed": "Dein Ticket wurde ohne Antwort geschlossen: %1",
 	"notif.digest": "%1 dir zugewiesene Tickets brauchen Aufmerksamkeit",
 	"error.not-a-ticket": "Dieses Thema ist kein Ticket.",
-	"error.main-post-answer": "Der erste Beitrag kann nicht die Antwort sein.",
-	"error.no-ticket-categories": "Bitte zuerst mindestens eine Ticket-Kategorie auswählen und speichern."
+	"error.main-post-answer": "Der erste Beitrag kann nicht die Antwort sein."
 }

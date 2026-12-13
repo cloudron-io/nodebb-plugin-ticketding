@@ -18,7 +18,7 @@
 | `global` → `nextTicketdingNoteId` | Field | Note id counter |
 | `ticketding:cron` → `lastDigest` | Field | Local date of the last digest |
 | `ticketding:cron` → `lock`, `lockedAt` | Fields | Automation run lock; taken over after 15 minutes if a run crashed |
-| `ticketding:import` | Hash | Results of the last imports |
+| `ticketding:import` | Hash | Progress and result per import (`qanda`, `internalnotes`), plus the import lock (`lock`, `lockedAt`) |
 
 ## API endpoints
 
@@ -37,7 +37,7 @@ Prefix `/api/v3/plugins/ticketding`. "Staff" per ACP settings.
 | DELETE | `/topics/:tid/notes/:noteId` | staff |
 | GET | `/assignable-users`, `/groups/search?query` | staff |
 | POST | `/automation/run` | admin |
-| GET | `/import`; POST `/import/qanda`, `/import/internalnotes` | admin |
+| GET | `/import` (progress and last result); POST `/import/qanda`, `/import/internalnotes` (starts in the background, returns `started` or `busy`) | admin |
 
 ## Hooks fired
 

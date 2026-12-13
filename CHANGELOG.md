@@ -14,5 +14,5 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `/tickets` dashboard with queues, filters, search and bulk actions; "My tickets" view for regular users.
 - Daily digest for assignees.
 - Cluster support: automation runs take a lock in the database, so the hourly job and the ACP button never post the stale reply twice.
-- ACP import of Q&A questions and internal notes/assignments.
+- ACP import of Q&A questions from every category and of internal notes/assignments; imports run in the background and show their progress.
 - English and German translations.
