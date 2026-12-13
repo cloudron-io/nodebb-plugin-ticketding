@@ -23,6 +23,9 @@ const legacy = await mara.api('POST', '/topics', { cid: ids.support, title: 'Old
 ids.legacyTid = legacy.tid;
 const legacySolved = await mara.api('POST', '/topics', { cid: ids.support, title: 'Old Q&A question that was solved', content: 'This one has an accepted answer.' });
 ids.legacySolvedTid = legacySolved.tid;
+const tobi = await login('tobi', USER_PW);
+const legacyOutside = await tobi.api('POST', '/topics', { cid: ids.general, title: 'Old Q&A question outside Support', content: 'Q&A was on in every category.' });
+ids.legacyOutsideTid = legacyOutside.tid;
 const alex = await login('alex', USER_PW);
 const answer = await alex.api('POST', `/topics/${legacySolved.tid}`, { content: 'Restart the app, then it works.' });
 ids.legacyAnswerPid = answer.pid;
@@ -52,6 +55,8 @@ db(
 	['sortedSetAdd', 'topics:unsolved', now, legacy.tid],
 	['setObject', `topic:${legacySolved.tid}`, { isQuestion: 1, isSolved: 1, solvedPid: answer.pid }],
 	['sortedSetAdd', 'topics:solved', now, legacySolved.tid],
+	['setObject', `topic:${legacyOutside.tid}`, { isQuestion: 1, isSolved: 0 }],
+	['sortedSetAdd', 'topics:unsolved', now, legacyOutside.tid],
 	// What nodebb-plugin-internalnotes leaves in the DB
 	['setObject', 'internalnote:1', { noteId: 1, tid: legacy.tid, uid: ids.alex, content: 'Legacy note from internalnotes', timestamp: now }],
 	['sortedSetAdd', `internalnotes:tid:${legacy.tid}`, now, 1],

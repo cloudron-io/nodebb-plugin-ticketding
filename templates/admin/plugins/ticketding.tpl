@@ -102,12 +102,23 @@
 
 			<div class="card p-3">
 				<h5 class="fw-semibold">Import</h5>
-				<p class="text-secondary small">Takes over data from nodebb-plugin-question-and-answer and nodebb-plugin-internalnotes. Save the ticket categories first. Both imports can run again; already imported data is skipped and the old plugins' data is not changed.</p>
-				<div class="d-flex flex-wrap gap-2 mb-2">
-					<button type="button" class="btn btn-outline-primary btn-sm" data-import="qanda">Import Q&amp;A questions</button>
-					<button type="button" class="btn btn-outline-primary btn-sm" data-import="internalnotes">Import internal notes and assignments</button>
+				<p class="text-secondary small">Takes over data from nodebb-plugin-question-and-answer and nodebb-plugin-internalnotes. Every Q&amp;A question becomes a ticket, in any category. Both imports can run again; already imported data is skipped and the old plugins' data is not changed.</p>
+				<div class="d-flex flex-column gap-3">
+					<div class="ticketding-import" data-source="qanda">
+						<div class="d-flex flex-wrap align-items-center gap-2">
+							<button type="button" class="btn btn-outline-primary btn-sm" data-import="qanda">Import Q&amp;A questions</button>
+							<span class="small text-secondary ticketding-import-status"></span>
+						</div>
+						<div class="progress mt-2 d-none" style="height: 6px;"><div class="progress-bar" style="width: 0%;"></div></div>
+					</div>
+					<div class="ticketding-import" data-source="internalnotes">
+						<div class="d-flex flex-wrap align-items-center gap-2">
+							<button type="button" class="btn btn-outline-primary btn-sm" data-import="internalnotes">Import internal notes and assignments</button>
+							<span class="small text-secondary ticketding-import-status"></span>
+						</div>
+						<div class="progress mt-2 d-none" style="height: 6px;"><div class="progress-bar" style="width: 0%;"></div></div>
+					</div>
 				</div>
-				<pre class="small bg-light p-2 mb-0 ticketding-import-state">…</pre>
 			</div>
 		</div>
 	</form>

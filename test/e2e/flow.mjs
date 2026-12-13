@@ -23,15 +23,26 @@ const settled = async (tid, want) => {
 };
 
 // Import
-const q = await admin.api('POST', '/plugins/ticketding/import/qanda');
-check('import qanda: 2 imported, 1 solved', [q.imported, q.solved], [2, 1]);
+const runImport = async (source) => {
+	const started = await admin.api('POST', `/plugins/ticketding/import/${source}`);
+	let state = { status: 'running' };
+	for (let i = 0; i < 100 && state.status === 'running'; i += 1) {
+		await new Promise(r => setTimeout(r, 100));
+		state = (await admin.api('GET', '/plugins/ticketding/import'))[source] || state;
+	}
+	return { ...state, started: started.started };
+};
+const q = await runImport('qanda');
+check('import qanda runs in the background and finishes', [q.started, q.status, q.total], [true, 'done', 3]);
+check('import qanda: 3 imported, 1 solved', [q.imported, q.solved, q.failed], [3, 1, 0]);
 check('legacy unsolved question: last post by OP -> new', await status(ids.legacyTid), 'new');
 check('legacy solved question -> solved', await status(ids.legacySolvedTid), 'solved');
 check('legacy answer pid kept', (await ticket(ids.legacySolvedTid)).answerPid, ids.legacyAnswerPid);
-const q2 = await admin.api('POST', '/plugins/ticketding/import/qanda');
-check('import qanda again skips everything', [q2.imported, q2.skipped], [0, 2]);
-const n = await admin.api('POST', '/plugins/ticketding/import/internalnotes');
-check('import internalnotes: 1 note, 1 assignment', [n.notes, n.assignments], [1, 1]);
+check('Q&A question outside ticket categories becomes a ticket', await status(ids.legacyOutsideTid), 'new');
+const q2 = await runImport('qanda');
+check('import qanda again skips everything', [q2.imported, q2.skipped], [0, 3]);
+const n = await runImport('internalnotes');
+check('import internalnotes: 1 note, 1 assignment', [n.status, n.notes, n.assignments], ['done', 1, 1]);
 const legacyNotes = await admin.api('GET', `/plugins/ticketding/topics/${ids.legacyTid}/notes`);
 check('legacy note readable', legacyNotes.notes.map(x => x.content), ['Legacy note from internalnotes']);
 check('legacy assignment', (await admin.api('GET', `/plugins/ticketding/topics/${ids.legacyTid}/assignee`)).assignee.name, 'alex');
@@ -81,9 +92,9 @@ check('customer topic data has no staff fields', [maraTopic.ticketdingIsStaff, m
 const dash = await alex.api('GET', '/plugins/ticketding/tickets?queue=groups');
 check('dashboard: my groups queue has the ticket', dash.tickets.map(x => x.tid), [t.tid]);
 const all = await alex.api('GET', '/plugins/ticketding/tickets');
-check('dashboard: active tickets', all.tickets.map(x => x.tid).sort(), [ids.legacyTid, t.tid].sort());
+check('dashboard: active tickets', all.tickets.map(x => x.tid).sort(), [ids.legacyTid, ids.legacyOutsideTid, t.tid].sort());
 const unassigned = await alex.api('GET', '/plugins/ticketding/tickets?queue=unassigned');
-check('dashboard: unassigned queue', unassigned.tickets.map(x => x.tid), []);
+check('dashboard: unassigned queue', unassigned.tickets.map(x => x.tid), [ids.legacyOutsideTid]);
 const mine = await mara.api('GET', '/plugins/ticketding/tickets');
 check('customer sees own tickets only', [mine.isStaffView, mine.tickets.length], [false, 3]);
 const page = await alex.req('GET', '/api/tickets');

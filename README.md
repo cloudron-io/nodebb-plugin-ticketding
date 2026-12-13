@@ -47,12 +47,14 @@ Users choose email delivery for the plugin's notifications in **Settings > Notif
 
 1. Install and activate Ticketding next to the old plugins.
 2. In **ACP > Plugins > Ticketding**, select the ticket categories and save.
-3. Click **Import Q&A questions**, then **Import internal notes and assignments**.
+3. Click **Import Q&A questions**, then **Import internal notes and assignments**. Each import shows its progress and runs on even if you leave the page.
 4. Deactivate nodebb-plugin-question-and-answer and nodebb-plugin-internalnotes.
 
 What the import does:
 
-- Q&A questions in ticket categories become tickets. Solved questions keep their accepted answer. Unsolved ones become *Waiting for feedback* when staff posted last, *Open* when someone else did, *New* without replies. The stale timer starts at the import, so old tickets are not closed at once.
+- Every Q&A question becomes a ticket, in any category. The ticket categories only decide which new topics become tickets.
+- Solved questions keep their accepted answer. Unsolved ones become *Waiting for feedback* when staff posted last, *Open* when someone else did, *New* without replies.
+- The stale timer starts at the import: imported tickets that are *Waiting for feedback* get the stale reply after the configured days unless someone replies.
 - Notes and assignments are copied. Notification settings carry over because the notification types keep their names.
 - Both imports can run again; data that was already imported is skipped. The old plugins' data is left in place.
 - Old `/solved` and `/unsolved` links redirect to the dashboard. Topic history entries written by the Q&A plugin still display.
