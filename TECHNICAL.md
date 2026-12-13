@@ -17,6 +17,7 @@
 | `ticketding:note:<id>`, `ticketding:notes:tid:<tid>` | Hash, sorted set | Internal notes |
 | `global` → `nextTicketdingNoteId` | Field | Note id counter |
 | `ticketding:cron` → `lastDigest` | Field | Local date of the last digest |
+| `ticketding:cron` → `lock`, `lockedAt` | Fields | Automation run lock; taken over after 15 minutes if a run crashed |
 | `ticketding:import` | Hash | Results of the last imports |
 
 ## API endpoints
@@ -61,7 +62,17 @@ Prefix `/api/v3/plugins/ticketding`. "Staff" per ACP settings.
 ## Tests
 
 - `npm test`: unit tests for the status rules.
-- `test/e2e/run.sh <nodebb-checkout>`: installs a fresh forum with the plugin against an empty Redis (`REDIS_HOST`, `REDIS_PORT`, `REDIS_CLI`, `NODEBB_PORT`) and runs the whole ticket lifecycle over the HTTP API. CI runs it against the newest NodeBB and the oldest supported one.
+- `test/e2e/run.sh <nodebb-checkout>`: wipes the database, installs a fresh forum with the plugin and runs the whole ticket lifecycle over the HTTP API. Needs yq.
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `NODEBB_DB` | `redis` | `redis` or `mongo`; with `mongo`, Redis is still used for pubsub as on Cloudron |
+| `NODEBB_INSTANCES` | `1` | More than 1 starts a cluster through `loader.js`; requests rotate over the instances |
+| `REDIS_HOST`, `REDIS_PORT` | `127.0.0.1`, `6379` | Redis database 0 is wiped |
+| `MONGO_HOST`, `MONGO_PORT` | `127.0.0.1`, `27017` | MongoDB database `nodebb` is wiped |
+| `NODEBB_PORT` | `4599` | First instance; further instances use the next ports |
+
+CI runs three jobs: the newest NodeBB and the oldest supported one on Redis, and the newest NodeBB as a two-instance cluster on MongoDB and Redis, the way the Cloudron package runs it.
 
 ## Releases
 

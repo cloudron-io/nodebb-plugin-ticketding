@@ -1,6 +1,6 @@
 // Users, categories, and data as the Q&A and internalnotes plugins leave it
 import fs from 'node:fs';
-import { login, redis, ADMIN_PW, USER_PW, STATE_FILE } from './lib.mjs';
+import { login, db, ADMIN_PW, USER_PW, STATE_FILE } from './lib.mjs';
 
 const admin = await login('admin', ADMIN_PW);
 const mkUser = async username => (await admin.api('POST', '/users', { username, password: USER_PW })).uid;
@@ -29,33 +29,36 @@ ids.legacyAnswerPid = answer.pid;
 
 // NodeBB fires action:topic.save and action:topic.reply without awaiting them; wait for the
 // plugin to finish before removing its data again (run.sh restarts NodeBB to drop its cache)
-const waitFor = async (fn) => {
-	for (let i = 0; i < 50 && !fn(); i += 1) {
+const status = async tid => ((await admin.api('GET', `/plugins/ticketding/tickets/${tid}`)).ticket || {}).status;
+const waitFor = async (tid, want) => {
+	for (let i = 0; i < 50 && await status(tid) !== want; i += 1) {
 		await new Promise(r => setTimeout(r, 100));
 	}
 };
-await waitFor(() => redis('HGET', `topic:${legacy.tid}`, 'ticketStatus') === 'new');
-await waitFor(() => redis('HGET', `topic:${legacySolved.tid}`, 'ticketStatus') === 'waiting');
+await waitFor(legacy.tid, 'new');
+await waitFor(legacySolved.tid, 'waiting');
 
-// Make the two topics look like they were created before ticketding was installed
-for (const tid of [legacy.tid, legacySolved.tid]) {
-	redis('HDEL', `topic:${tid}`, 'isTicket', 'ticketStatus', 'ticketStatusAt', 'ticketStatusBy', 'ticketCreatedAt', 'ticketFirstResponseAt', 'ticketLastStaffReplyAt');
-	for (const key of ['ticketding:tids', 'ticketding:unassigned', ...['new', 'open', 'waiting', 'stale', 'solved', 'closed'].map(s => `ticketding:status:${s}`)]) {
-		redis('ZREM', key, tid);
-	}
-}
-
-// What nodebb-plugin-question-and-answer leaves in the DB
-redis('HSET', `topic:${legacy.tid}`, 'isQuestion', 1, 'isSolved', 0);
-redis('ZADD', 'topics:unsolved', Date.now(), legacy.tid);
-redis('HSET', `topic:${legacySolved.tid}`, 'isQuestion', 1, 'isSolved', 1, 'solvedPid', answer.pid);
-redis('ZADD', 'topics:solved', Date.now(), legacySolved.tid);
-// What nodebb-plugin-internalnotes leaves in the DB
-redis('HSET', 'internalnote:1', 'noteId', 1, 'tid', legacy.tid, 'uid', ids.alex, 'content', 'Legacy note from internalnotes', 'timestamp', Date.now());
-redis('ZADD', `internalnotes:tid:${legacy.tid}`, Date.now(), 1);
-redis('HSET', 'global', 'nextInternalNoteId', 1);
-redis('HSET', `topic:${legacy.tid}`, 'assignee', ids.alex, 'assigneeType', 'user', 'assigneeStatus', 'open');
-redis('ZADD', `uid:${ids.alex}:assignedTids`, Date.now(), legacy.tid);
+const now = Date.now();
+const ticketSets = ['ticketding:tids', 'ticketding:unassigned', ...['new', 'open', 'waiting', 'stale', 'solved', 'closed'].map(s => `ticketding:status:${s}`)];
+const ticketFields = ['isTicket', 'ticketStatus', 'ticketStatusAt', 'ticketStatusBy', 'ticketCreatedAt', 'ticketFirstResponseAt', 'ticketLastStaffReplyAt'];
+db(
+	// Make the two topics look like they were created before ticketding was installed
+	...[legacy.tid, legacySolved.tid].flatMap(tid => [
+		['deleteObjectFields', `topic:${tid}`, ticketFields],
+		['sortedSetsRemove', ticketSets, tid],
+	]),
+	// What nodebb-plugin-question-and-answer leaves in the DB
+	['setObject', `topic:${legacy.tid}`, { isQuestion: 1, isSolved: 0 }],
+	['sortedSetAdd', 'topics:unsolved', now, legacy.tid],
+	['setObject', `topic:${legacySolved.tid}`, { isQuestion: 1, isSolved: 1, solvedPid: answer.pid }],
+	['sortedSetAdd', 'topics:solved', now, legacySolved.tid],
+	// What nodebb-plugin-internalnotes leaves in the DB
+	['setObject', 'internalnote:1', { noteId: 1, tid: legacy.tid, uid: ids.alex, content: 'Legacy note from internalnotes', timestamp: now }],
+	['sortedSetAdd', `internalnotes:tid:${legacy.tid}`, now, 1],
+	['setObjectField', 'global', 'nextInternalNoteId', 1],
+	['setObject', `topic:${legacy.tid}`, { assignee: ids.alex, assigneeType: 'user', assigneeStatus: 'open' }],
+	['sortedSetAdd', `uid:${ids.alex}:assignedTids`, now, legacy.tid],
+);
 
 fs.writeFileSync(STATE_FILE, JSON.stringify(ids, null, 2));
 console.log(ids);

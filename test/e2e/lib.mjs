@@ -1,15 +1,20 @@
 import { execFileSync } from 'node:child_process';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
-export const BASE = process.env.NODEBB_URL || 'http://localhost:4599';
+// More than one URL: requests rotate over them, like a load balancer in front of a NodeBB cluster
+export const URLS = (process.env.NODEBB_URLS || 'http://localhost:4599').split(',');
+export const BASE = URLS[0];
 export const ADMIN_PW = process.env.ADMIN_PW;
 export const USER_PW = 'ticketding-test-1';
 export const STATE_FILE = path.join(process.env.E2E_STATE, 'ids.json');
 
-const [redisCmd, ...redisArgs] = (process.env.REDIS_CLI || 'redis-cli').split(' ');
-export function redis(...args) {
-	return execFileSync(redisCmd, [...redisArgs, ...args.map(String)]).toString().trim();
+const DB_HELPER = fileURLToPath(new URL('./db.cjs', import.meta.url));
+export function db(...ops) {
+	return JSON.parse(execFileSync('node', [DB_HELPER, JSON.stringify(ops)], { cwd: process.env.NODEBB_DIR }).toString());
 }
+
+let next = 0;
 
 export async function login(username, password) {
 	const jar = new Map();
@@ -21,7 +26,7 @@ export async function login(username, password) {
 		if (method !== 'GET' && s.csrf) {
 			headers['x-csrf-token'] = s.csrf;
 		}
-		const res = await fetch(BASE + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body), redirect: 'manual', signal: AbortSignal.timeout(30000) });
+		const res = await fetch(URLS[next++ % URLS.length] + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body), redirect: 'manual', signal: AbortSignal.timeout(30000) });
 		for (const c of res.headers.getSetCookie()) {
 			const [pair] = c.split(';');
 			const i = pair.indexOf('=');

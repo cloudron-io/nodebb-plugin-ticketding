@@ -1,6 +1,6 @@
 // Ticket lifecycle against the running forum
 import fs from 'node:fs';
-import { login, redis, check, done, ADMIN_PW, USER_PW, BASE, STATE_FILE } from './lib.mjs';
+import { login, db, check, done, ADMIN_PW, USER_PW, BASE, URLS, STATE_FILE } from './lib.mjs';
 
 const ids = JSON.parse(fs.readFileSync(STATE_FILE));
 const admin = await login('admin', ADMIN_PW);
@@ -9,6 +9,18 @@ const tobi = await login('tobi', USER_PW);
 const alex = await login('alex', USER_PW);
 const ticket = async tid => (await admin.api('GET', `/plugins/ticketding/tickets/${tid}`)).ticket;
 const status = async tid => ((await ticket(tid)) || {}).status || null;
+// Reply hooks run after NodeBB has answered the request
+const settled = async (tid, want) => {
+	let got;
+	for (let i = 0; i < 30; i += 1) {
+		got = await status(tid);
+		if (got === want) {
+			break;
+		}
+		await new Promise(r => setTimeout(r, 100));
+	}
+	return got;
+};
 
 // Import
 const q = await admin.api('POST', '/plugins/ticketding/import/qanda');
@@ -26,18 +38,18 @@ check('legacy assignment', (await admin.api('GET', `/plugins/ticketding/topics/$
 
 // Lifecycle
 const t = await mara.api('POST', '/topics', { cid: ids.support, title: 'Backup to S3 fails after update', content: 'Nightly backups stop with SignatureDoesNotMatch.' });
-check('new topic in Support is a ticket with status new', await status(t.tid), 'new');
+check('new topic in Support is a ticket with status new', await settled(t.tid, 'new'), 'new');
 const other = await mara.api('POST', '/topics', { cid: ids.general, title: 'Show your dashboards', content: 'Not a support question at all.' });
 check('topic in Discussion is no ticket', await ticket(other.tid), null);
 
 await tobi.api('POST', `/topics/${t.tid}`, { content: 'Same here, following.' });
 check('reply by another user: no change', await status(t.tid), 'new');
 const staffReply = await alex.api('POST', `/topics/${t.tid}`, { content: 'Use the regional endpoint for eu-central-2 please.' });
-check('staff reply -> waiting', await status(t.tid), 'waiting');
+check('staff reply -> waiting', await settled(t.tid, 'waiting'), 'waiting');
 await mara.api('POST', `/topics/${t.tid}`, { content: 'Tried it, still failing.' });
-check('author reply -> open', await status(t.tid), 'open');
+check('author reply -> open', await settled(t.tid, 'open'), 'open');
 await alex.api('POST', `/topics/${t.tid}`, { content: 'Can you post the full log?' });
-check('staff reply again -> waiting', await status(t.tid), 'waiting');
+check('staff reply again -> waiting', await settled(t.tid, 'waiting'), 'waiting');
 
 // Answer
 let denied = false;
@@ -51,7 +63,7 @@ check('status icon in topic data', topicPage.icons.some(i => i.classes.includes(
 const html = await (await fetch(`${BASE}/topic/${t.tid}`)).text();
 check('QAPage JSON-LD in page', html.includes('"@type": "QAPage"') && html.includes('"acceptedAnswer"'), true);
 await mara.api('POST', `/topics/${t.tid}`, { content: 'Thanks, works now. One more question though.' });
-check('author reply on solved (unlocked) -> open', await status(t.tid), 'open');
+check('author reply on solved (unlocked) -> open', await settled(t.tid, 'open'), 'open');
 check('answer removed on reopen', (await ticket(t.tid)).answerPid, 0);
 
 // Staff tools
@@ -83,15 +95,16 @@ check('bulk status change', [bulk.results[0].ok, await status(ids.legacyTid)], [
 
 // Automation: age the waiting ticket past 7 days, then the stale one past 14 days
 await alex.api('POST', `/topics/${t.tid}`, { content: 'Please send the log file.' });
-check('waiting before automation', await status(t.tid), 'waiting');
+check('waiting before automation', await settled(t.tid, 'waiting'), 'waiting');
 const eightDaysAgo = Date.now() - (8 * 86400000);
-redis('ZADD', 'ticketding:status:waiting', eightDaysAgo, t.tid);
-let run = await admin.api('POST', '/plugins/ticketding/automation/run');
-check('automation: ticket becomes stale', [run.stale.includes(t.tid), await status(t.tid)], [true, 'stale']);
+db(['sortedSetAdd', 'ticketding:status:waiting', eightDaysAgo, t.tid]);
+// The hourly job and the ACP button can overlap; with several URLs each run lands on another instance
+const runs = await Promise.all([0, 1].map(() => admin.api('POST', '/plugins/ticketding/automation/run')));
+check('automation: ticket becomes stale', [runs.some(r => r.stale.includes(t.tid)), await status(t.tid)], [true, 'stale']);
 const afterStale = (await admin.req('GET', `/api/topic/${t.tid}`)).json;
-check('stale reply posted by bot user', afterStale.posts.at(-1).content.includes('We have not heard back'), true);
-redis('ZADD', 'ticketding:status:stale', Date.now() - (15 * 86400000), t.tid);
-run = await admin.api('POST', '/plugins/ticketding/automation/run');
+check('stale reply posted once by bot user', afterStale.posts.filter(p => p.content.includes('We have not heard back')).length, 1);
+db(['sortedSetAdd', 'ticketding:status:stale', Date.now() - (15 * 86400000), t.tid]);
+await admin.api('POST', '/plugins/ticketding/automation/run');
 check('automation: stale ticket closed and locked', [await status(t.tid), (await admin.req('GET', `/api/topic/${t.tid}`)).json.locked], ['closed', 1]);
 await alex.api('PUT', `/plugins/ticketding/tickets/${t.tid}/status`, { status: 'open' });
 check('manual reopen unlocks topic locked by plugin', [await status(t.tid), (await admin.req('GET', `/api/topic/${t.tid}`)).json.locked], ['open', 0]);
@@ -103,6 +116,16 @@ await admin.api('PUT', `/topics/${t.tid}/move`, { cid: ids.support });
 check('moved back -> ticket with previous status', await status(t.tid), 'open');
 
 // Events
-const events = redis('ZRANGE', `topic:${t.tid}:events`, 0, -1).split('\n').map(id => redis('HGET', `topicEvent:${id}`, 'type'));
+const events = (await admin.api('GET', `/topics/${t.tid}/events`)).events.map(e => e.type);
 check('topic events logged', ['ticketding.status.waiting', 'ticketding.answer', 'ticketding.status.stale', 'ticketding.status.closed'].every(e => events.includes(e)), true);
+// Cluster: a settings change made through one instance reaches the others
+if (URLS.length > 1) {
+	db(['setObjectField', 'settings:ticketding', 'staleAfterDays', 9], ['cacheDel', 'settings:ticketding']);
+	const seen = [];
+	for (let i = 0; i < URLS.length; i += 1) {
+		seen.push((await admin.req('GET', `/api/topic/${t.tid}`)).json.ticketding.staleAfterDays);
+	}
+	check('cluster: every instance reads the new setting', seen, URLS.map(() => 9));
+	db(['setObjectField', 'settings:ticketding', 'staleAfterDays', 7], ['cacheDel', 'settings:ticketding']);
+}
 done();
