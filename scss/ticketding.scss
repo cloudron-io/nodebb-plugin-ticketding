@@ -1,0 +1,140 @@
+// Status colours differ in lightness, not only hue, and pass 4.5:1 for their text
+.ticketding-status {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.35rem;
+	font-weight: 600;
+	border: 0 !important;
+
+	&.ticketding-status-new { background: #e7f1ff !important; color: #0a4fb8 !important; }
+	&.ticketding-status-open { background: #fff0e0 !important; color: #8a4200 !important; }
+	&.ticketding-status-waiting { background: #efe9fb !important; color: #5b34a8 !important; }
+	&.ticketding-status-stale { background: #eceef0 !important; color: #444b52 !important; }
+	&.ticketding-status-solved { background: #e3f4ea !important; color: #17673b !important; }
+	&.ticketding-status-closed { background: #343a40 !important; color: #fff !important; }
+}
+
+.ticketding-bar {
+	border-color: var(--bs-border-color);
+
+	&.ticketding-bar-waiting { border-color: #d8ccf3; background: #faf8ff; }
+	&.ticketding-bar-solved { border-color: #b7e1c7; background: #f6fbf8; }
+
+	.ticketding-staff-label {
+		color: #5b34a8;
+		letter-spacing: 0.06em;
+		font-size: 0.7rem;
+	}
+}
+
+.ticketding-avatar {
+	width: 18px;
+	height: 18px;
+	object-fit: cover;
+}
+
+[component="post"].ticketding-answer {
+	border-left: 4px solid var(--bs-success);
+	padding-left: 0.75rem;
+
+	&::before {
+		content: attr(data-ticketding-label);
+		display: inline-block;
+		margin-bottom: 0.5rem;
+		padding: 2px 8px;
+		border-radius: 4px;
+		background: var(--bs-success);
+		color: #fff;
+		font-size: 0.7rem;
+		font-weight: 600;
+		text-transform: uppercase;
+	}
+}
+
+.ticketding-dashboard {
+	.ticketding-queues {
+		flex: 1 1 200px;
+		max-width: 240px;
+
+		.ticketding-queue {
+			color: var(--bs-body-color);
+
+			&:hover { background: var(--bs-tertiary-bg); }
+			&.active { background: var(--bs-primary-bg-subtle); color: var(--bs-primary-text-emphasis); font-weight: 600; }
+		}
+	}
+
+	.ticketding-table th {
+		font-size: 0.8rem;
+		color: var(--bs-secondary-color);
+		font-weight: 600;
+	}
+
+	.ticketding-needs-reply { background: #faf8ff; }
+	.ticketding-reply-needed { color: #5b34a8; }
+}
+
+.ticketding-notes-panel {
+	position: fixed;
+	top: 0;
+	right: 0;
+	width: 400px;
+	max-width: 100vw;
+	height: 100vh;
+	z-index: 1050;
+	display: flex;
+	flex-direction: column;
+	background: var(--bs-body-bg);
+	border-left: 3px solid var(--bs-warning);
+	box-shadow: -4px 0 20px rgba(0, 0, 0, 0.15);
+
+	&.hidden { display: none; }
+
+	.ticketding-notes-header {
+		padding: 12px 16px;
+		background: var(--bs-warning-bg-subtle);
+		border-bottom: 1px solid var(--bs-border-color);
+
+		h5 { font-size: 1rem; font-weight: 600; }
+	}
+
+	.ticketding-notes-list {
+		flex: 1;
+		overflow-y: auto;
+	}
+
+	.ticketding-note {
+		padding: 10px 16px;
+		border-bottom: 1px solid var(--bs-border-color-translucent);
+	}
+
+	.ticketding-note-content {
+		white-space: pre-wrap;
+		word-wrap: break-word;
+		font-size: 0.9rem;
+	}
+
+	.ticketding-notes-form {
+		padding: 12px 16px;
+		border-top: 1px solid var(--bs-border-color);
+	}
+}
+
+.ticketding-assign {
+	.ticketding-quick-user {
+		img, span {
+			width: 36px;
+			height: 36px;
+			object-fit: cover;
+		}
+	}
+
+	.ticketding-suggestions {
+		position: absolute;
+		z-index: 1060;
+		width: 100%;
+		max-height: 220px;
+		overflow-y: auto;
+		box-shadow: 0 4px 12px rgba(0, 0, 0, 0.12);
+	}
+}

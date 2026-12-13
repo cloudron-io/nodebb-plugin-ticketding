@@ -1,0 +1,110 @@
+name: test
+
+on:
+  pull_request:
+  push:
+    branches:
+      - master
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+env:
+  # renovate: datasource=github-tags depName=NodeBB/NodeBB
+  NODEBB_VERSION: v4.17.0
+  # oldest version in package.json nbbpm.compatibility
+  NODEBB_MINIMUM: v4.14.3
+  # renovate: datasource=github-releases depName=mikefarah/yq
+  YQ_VERSION: v4.54.3
+
+jobs:
+  lint:
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+
+      - run: npm ci
+      - run: npm run lint
+      - run: npm test
+
+  e2e:
+    runs-on: ubuntu-26.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: latest
+            nodebb: latest
+            db: redis
+            instances: 1
+          - name: minimum
+            nodebb: minimum
+            db: redis
+            instances: 1
+          # MongoDB with Redis for pubsub and two instances behind loader.js, as on Cloudron
+          - name: cloudron
+            nodebb: latest
+            db: mongo
+            instances: 2
+    name: e2e (${{ matrix.name }})
+    services:
+      redis:
+        image: redis:7.4.12-alpine
+        ports:
+          - 6379:6379
+      mongo:
+        image: mongo:8.0.40
+        ports:
+          - 27017:27017
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: plugin
+
+      - name: Resolve NodeBB version
+        id: version
+        run: echo "ref=${{ matrix.nodebb == 'latest' && env.NODEBB_VERSION || env.NODEBB_MINIMUM }}" >> "${GITHUB_OUTPUT}"
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: NodeBB/NodeBB
+          ref: ${{ steps.version.outputs.ref }}
+          path: nodebb
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+
+      - name: Install yq
+        run: |
+          sudo curl -fsSL "https://github.com/mikefarah/yq/releases/download/${YQ_VERSION}/yq_linux_amd64" -o /usr/local/bin/yq
+          sudo chmod +x /usr/local/bin/yq
+
+      - name: Install NodeBB
+        working-directory: nodebb
+        run: |
+          cp install/package.json package.json
+          npm install --no-audit --no-fund
+
+      - name: End-to-end test
+        timeout-minutes: 15
+        env:
+          E2E_STATE: ${{ runner.temp }}/e2e
+          NODEBB_DB: ${{ matrix.db }}
+          NODEBB_INSTANCES: ${{ matrix.instances }}
+        run: |
+          mkdir -p "${E2E_STATE}"
+          plugin/test/e2e/run.sh nodebb
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: e2e-${{ matrix.name }}
+          path: ${{ runner.temp }}/e2e
+          if-no-files-found: ignore

@@ -1,0 +1,26 @@
+{
+    "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+    "extends": [
+        "config:recommended",
+        // picks up the `# renovate:` annotated NodeBB version in .github/workflows/test.yml
+        "customManagers:githubActionsVersions",
+        "customManagers:dockerfileVersions"
+    ],
+    "assignees": ["BrutalBirdie"],
+    "commitBody": "Co-authored-by: BrutalBirdie <20840012+BrutalBirdie@users.noreply.github.com>",
+    "assignAutomerge": true,
+    "automerge": true,
+    // GitHub auto-merge needs branch protection
+    "platformAutomerge": false,
+    "packageRules": [
+        {
+            "matchUpdateTypes": ["major"],
+            "automerge": false
+        },
+        {
+            "matchManagers": ["github-actions"],
+            "matchUpdateTypes": ["major"],
+            "automerge": true
+        }
+    ]
+}

@@ -1,0 +1,36 @@
+{
+  "name": "nodebb-plugin-ticketding",
+  "version": "0.1.0",
+  "description": "Ticketing for NodeBB: ticket categories, status lifecycle with automation, accepted answers, internal notes, assignments and a /tickets dashboard.",
+  "main": "library.js",
+  "author": "BrutalBirdie",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/cloudron-io/nodebb-plugin-ticketding"
+  },
+  "scripts": {
+    "lint": "eslint .",
+    "test": "node --test test/*.test.js",
+    "dev": "scripts/dev.sh",
+    "dev:reset": "scripts/dev.sh --reset"
+  },
+  "devDependencies": {
+    "eslint": "^9.0.0"
+  },
+  "keywords": [
+    "nodebb",
+    "plugin",
+    "ticketing",
+    "support",
+    "helpdesk",
+    "question-and-answer",
+    "internal-notes"
+  ],
+  "license": "AGPL-3.0-only",
+  "bugs": {
+    "url": "https://github.com/cloudron-io/nodebb-plugin-ticketding/issues"
+  },
+  "nbbpm": {
+    "compatibility": "^4.14.3"
+  }
+}

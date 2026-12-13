@@ -1,0 +1,32 @@
+name: renovate
+
+on:
+  schedule:
+    - cron: "37 7 * * *"
+  workflow_dispatch:
+  # Renovate only merges during a run, so start one as soon as the PR checks pass
+  workflow_run:
+    workflows:
+      - test
+    types:
+      - completed
+
+concurrency:
+  group: renovate
+
+jobs:
+  renovate:
+    if: github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && startsWith(github.event.workflow_run.head_branch, 'renovate/'))
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        id: app-token
+        with:
+          client-id: ${{ vars.RENOVATE_CLIENT_ID }}
+          private-key: ${{ secrets.RENOVATE_PRIVATE_KEY }}
+
+      - uses: renovatebot/github-action@0f8f1d776438c9c3eac685549bef128e74fc332d # v48.0.2
+        with:
+          token: ${{ steps.app-token.outputs.token }}
+        env:
+          RENOVATE_REPOSITORIES: ${{ github.repository }}

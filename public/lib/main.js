@@ -1,0 +1,339 @@
+'use strict';
+
+(async () => {
+	const hooks = await app.require('hooks');
+	const alerts = await app.require('alerts');
+	const api = await app.require('api');
+	const translator = await app.require('translator');
+
+	const STATUSES = ['new', 'open', 'waiting', 'stale', 'solved', 'closed'];
+	const ICONS = {
+		new: 'fa-inbox',
+		open: 'fa-circle-exclamation',
+		waiting: 'fa-hourglass-half',
+		stale: 'fa-clock',
+		solved: 'fa-check',
+		closed: 'fa-lock',
+	};
+	const DAY = 86400000;
+
+	let notesPanel = null;
+
+	const tr = key => translator.translate(`[[ticketding:${key}]]`);
+
+	function escapeHtml(str) {
+		const div = document.createElement('div');
+		div.textContent = str == null ? '' : String(str);
+		return div.innerHTML;
+	}
+
+	function data() {
+		return ajaxify.data || {};
+	}
+
+	function isTopicPage() {
+		return data().template && data().template.topic && data().tid;
+	}
+
+	function timeago(root) {
+		if (window.jQuery && jQuery.fn.timeago) {
+			jQuery(root).find('.timeago').timeago();
+		}
+	}
+
+	function assigneeHtml(assignee) {
+		if (!assignee) {
+			return '';
+		}
+		if (assignee.type === 'group') {
+			return `<i class="fa fa-users"></i> ${escapeHtml(assignee.group.name)}`;
+		}
+		const u = assignee.user;
+		const pic = u.picture ? `<img src="${u.picture}" alt="" class="rounded-circle ticketding-avatar">` : '<i class="fa fa-user"></i>';
+		return `${pic} ${escapeHtml(u.username)}`;
+	}
+
+	async function statusChip(status) {
+		return `<span class="badge ticketding-status ticketding-status-${status}"><i class="fa ${ICONS[status]}"></i> ${escapeHtml(await tr(`status.${status}`))}</span>`;
+	}
+
+	// --- Ticket bar on the topic page ---
+
+	async function renderTicketBar() {
+		document.querySelectorAll('.ticketding-bar').forEach(el => el.remove());
+		const d = data();
+		const ticket = d.ticketding;
+		const isStaff = !!d.ticketdingIsStaff;
+		if (!isTopicPage() || (!ticket && !isStaff)) {
+			return;
+		}
+		const anchor = document.querySelector('[component="topic"]');
+		if (!anchor || !ticket) {
+			return;
+		}
+
+		const lines = [];
+		lines.push(await statusChip(ticket.status));
+		if (ticket.statusAtISO) {
+			lines.push(`<span class="text-secondary small">${escapeHtml(await tr('bar.since'))} <span class="timeago" title="${ticket.statusAtISO}"></span></span>`);
+		}
+		const isAuthor = parseInt(app.user.uid, 10) > 0 && parseInt(app.user.uid, 10) === parseInt(d.uid, 10);
+		const ageDays = ticket.statusAt ? (Date.now() - ticket.statusAt) / DAY : 0;
+		let hint = '';
+		if (ticket.status === 'waiting' && isAuthor) {
+			hint = await tr('bar.reply-needed');
+		} else if (ticket.status === 'waiting' && ticket.staleAfterDays > 0) {
+			hint = await translator.translate(`[[ticketding:bar.stale-in, ${Math.max(0, Math.ceil(ticket.staleAfterDays - ageDays))}]]`);
+		} else if (ticket.status === 'stale' && ticket.closeAfterDays > 0) {
+			hint = await translator.translate(`[[ticketding:bar.close-in, ${Math.max(0, Math.ceil(ticket.closeAfterDays - ageDays))}]]`);
+		}
+		if (hint) {
+			lines.push(`<span class="small text-secondary">· ${escapeHtml(hint)}</span>`);
+		}
+		if (ticket.answerPid) {
+			lines.push(`<a class="small ms-auto" href="${config.relative_path}/post/${ticket.answerPid}"><i class="fa fa-check"></i> ${escapeHtml(await tr('bar.jump-to-answer'))}</a>`);
+		}
+
+		let staffRow = '';
+		if (isStaff) {
+			const staff = d.ticketdingStaff || {};
+			const statusItems = (await Promise.all(STATUSES.map(async s => `<li><a class="dropdown-item ${s === ticket.status ? 'active' : ''}" href="#" data-ticketding-status="${s}"><i class="fa fa-fw ${ICONS[s]}"></i> ${escapeHtml(await tr(`status.${s}`))}</a></li>`))).join('');
+			const assignLabel = staff.assignee ? assigneeHtml(staff.assignee) : `<span class="text-danger">${escapeHtml(await tr('bar.not-assigned'))}</span>`;
+			const notesLabel = await translator.translate(`[[ticketding:bar.notes, ${staff.noteCount || 0}]]`);
+			staffRow = `
+				<div class="d-flex flex-wrap align-items-center gap-2 mt-2">
+					<span class="text-uppercase fw-bold small ticketding-staff-label">${escapeHtml(await tr('bar.staff'))}</span>
+					<div class="dropdown">
+						<button type="button" class="btn btn-sm btn-light border dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false">${escapeHtml(await tr('bar.change-status'))}</button>
+						<ul class="dropdown-menu">${statusItems}</ul>
+					</div>
+					<button type="button" class="btn btn-sm btn-light border ticketding-open-assign d-inline-flex align-items-center gap-1">${assignLabel}</button>
+					<button type="button" class="btn btn-sm btn-light border ticketding-open-notes"><i class="fa fa-note-sticky text-warning"></i> ${escapeHtml(notesLabel)}</button>
+				</div>`;
+		}
+
+		const bar = document.createElement('section');
+		bar.className = `ticketding-bar ticketding-bar-${ticket.status} card card-body py-2 px-3 mb-3`;
+		bar.setAttribute('aria-label', await tr('bar.label'));
+		bar.innerHTML = `<div class="d-flex flex-wrap align-items-center gap-2">${lines.join('')}</div>${staffRow}`;
+		anchor.parentNode.insertBefore(bar, anchor);
+		timeago(bar);
+
+		bar.querySelectorAll('[data-ticketding-status]').forEach((item) => {
+			item.addEventListener('click', async (e) => {
+				e.preventDefault();
+				const status = item.getAttribute('data-ticketding-status');
+				try {
+					await api.put(`/plugins/ticketding/tickets/${d.tid}/status`, { status });
+					alerts.success(await translator.translate(`[[ticketding:status.changed, [[ticketding:status.${status}]]]]`));
+					ajaxify.refresh();
+				} catch (err) {
+					alerts.error(err);
+				}
+			});
+		});
+	}
+
+	// --- Accepted answer highlight ---
+
+	async function markAnswer() {
+		const d = data();
+		const pid = d.ticketding && d.ticketding.answerPid;
+		document.querySelectorAll('[component="post"].ticketding-answer').forEach(el => el.classList.remove('ticketding-answer'));
+		if (!pid) {
+			return;
+		}
+		const el = document.querySelector(`[component="post"][data-pid="${pid}"]`);
+		if (!el) {
+			return;
+		}
+		el.classList.add('ticketding-answer');
+		el.setAttribute('data-ticketding-label', await tr('bar.accepted-answer'));
+	}
+
+	// --- Staff badges (assignee, note count) on topic lists ---
+
+	function renderListBadges() {
+		const topicsList = data().topics || (data().category && data().category.topics) || [];
+		topicsList.forEach((topic) => {
+			if (!topic || !topic.ticketdingStaff) {
+				return;
+			}
+			const row = document.querySelector(`[component="category/topic"][data-tid="${topic.tid}"]`);
+			const title = row && (row.querySelector('[component="topic/header"]') || row.querySelector('.title'));
+			if (!title) {
+				return;
+			}
+			title.querySelectorAll('.ticketding-staff-badge').forEach(el => el.remove());
+			const { assignee, noteCount } = topic.ticketdingStaff;
+			const wrap = document.createElement('span');
+			wrap.className = 'ticketding-staff-badge d-inline-flex gap-1 ms-2 align-middle';
+			let html = '';
+			if (assignee) {
+				html += `<span class="badge text-bg-light border fw-normal">${assigneeHtml(assignee)}</span>`;
+			}
+			if (noteCount) {
+				html += `<span class="badge text-bg-warning fw-normal"><i class="fa fa-note-sticky"></i> ${parseInt(noteCount, 10)}</span>`;
+			}
+			if (html) {
+				wrap.innerHTML = html;
+				title.appendChild(wrap);
+			}
+		});
+	}
+
+	// --- Internal notes panel ---
+
+	async function buildNotesPanel() {
+		if (notesPanel) {
+			return notesPanel;
+		}
+		const [title, staffOnly, placeholder, add, close] = await Promise.all(['notes.title', 'notes.staff-only', 'notes.placeholder', 'notes.add', 'notes.close'].map(tr));
+		notesPanel = document.createElement('aside');
+		notesPanel.className = 'ticketding-notes-panel hidden';
+		notesPanel.setAttribute('aria-label', title);
+		notesPanel.innerHTML = `
+			<div class="ticketding-notes-header d-flex justify-content-between align-items-center">
+				<h5 class="mb-0"><i class="fa fa-note-sticky"></i> ${escapeHtml(title)}</h5>
+				<span class="badge text-bg-warning">${escapeHtml(staffOnly)}</span>
+			</div>
+			<div class="ticketding-notes-list"></div>
+			<div class="ticketding-notes-form">
+				<label class="visually-hidden" for="ticketding-note-input">${escapeHtml(placeholder)}</label>
+				<textarea id="ticketding-note-input" class="form-control" rows="3" placeholder="${escapeHtml(placeholder)}"></textarea>
+				<div class="d-flex gap-2 mt-2">
+					<button type="button" class="btn btn-warning btn-sm fw-semibold ticketding-note-add">${escapeHtml(add)}</button>
+					<button type="button" class="btn btn-secondary btn-sm ticketding-note-close">${escapeHtml(close)}</button>
+				</div>
+			</div>`;
+		document.body.appendChild(notesPanel);
+		notesPanel.querySelector('.ticketding-note-close').addEventListener('click', () => notesPanel.classList.add('hidden'));
+		notesPanel.querySelector('.ticketding-note-add').addEventListener('click', submitNote);
+		notesPanel.querySelector('textarea').addEventListener('keydown', (e) => {
+			if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+				submitNote();
+			}
+		});
+		return notesPanel;
+	}
+
+	async function loadNotes() {
+		const tid = data().tid;
+		const list = notesPanel.querySelector('.ticketding-notes-list');
+		try {
+			const { notes } = await api.get(`/plugins/ticketding/topics/${tid}/notes`, {});
+			if (!notes.length) {
+				list.innerHTML = `<p class="text-secondary p-3 mb-0">${escapeHtml(await tr('notes.empty'))}</p>`;
+				return;
+			}
+			const del = await tr('notes.delete');
+			list.innerHTML = notes.map(note => `
+				<div class="ticketding-note" data-note-id="${parseInt(note.noteId, 10)}">
+					<div class="d-flex align-items-center gap-2 small mb-1">
+						<strong>${escapeHtml(note.user.username || '?')}</strong>
+						<span class="timeago text-secondary" title="${escapeHtml(note.timestampISO)}"></span>
+						<button type="button" class="btn btn-link btn-sm text-danger p-0 ms-auto ticketding-note-delete" title="${escapeHtml(del)}" aria-label="${escapeHtml(del)}"><i class="fa fa-trash"></i></button>
+					</div>
+					<div class="ticketding-note-content">${escapeHtml(note.content)}</div>
+				</div>`).join('');
+			timeago(list);
+			list.querySelectorAll('.ticketding-note-delete').forEach((btn) => {
+				btn.addEventListener('click', async () => {
+					const noteId = btn.closest('[data-note-id]').getAttribute('data-note-id');
+					if (!window.confirm(await tr('notes.confirm-delete'))) {
+						return;
+					}
+					try {
+						await api.del(`/plugins/ticketding/topics/${tid}/notes/${noteId}`, {});
+						alerts.success(await tr('notes.deleted'));
+						await loadNotes();
+					} catch (err) {
+						alerts.error(err);
+					}
+				});
+			});
+		} catch (_err) {
+			list.innerHTML = `<p class="text-secondary p-3 mb-0">${escapeHtml(await tr('notes.error'))}</p>`;
+		}
+	}
+
+	async function submitNote() {
+		const textarea = notesPanel.querySelector('textarea');
+		const content = textarea.value.trim();
+		if (!content) {
+			return;
+		}
+		try {
+			await api.post(`/plugins/ticketding/topics/${data().tid}/notes`, { content });
+			textarea.value = '';
+			alerts.success(await tr('notes.added'));
+			await loadNotes();
+		} catch (err) {
+			alerts.error(err);
+		}
+	}
+
+	async function openNotes() {
+		if (!data().tid) {
+			return;
+		}
+		await buildNotesPanel();
+		notesPanel.classList.remove('hidden');
+		await loadNotes();
+		notesPanel.querySelector('textarea').focus();
+	}
+
+	// --- Event wiring ---
+
+	$(document).on('click', '.ticketding-open-notes', (e) => {
+		e.preventDefault();
+		openNotes();
+	});
+
+	$(document).on('click', '.ticketding-open-assign', async (e) => {
+		e.preventDefault();
+		const modal = await app.require('ticketding/assign-modal');
+		modal.forTopic(data().tid, () => ajaxify.refresh());
+	});
+
+	$(document).on('click', '.ticketding-convert', async (e) => {
+		e.preventDefault();
+		const isTicket = !data().ticketding;
+		try {
+			await api.put(`/plugins/ticketding/tickets/${data().tid}/convert`, { isTicket });
+			alerts.success(await tr(isTicket ? 'converted.ticket' : 'converted.topic'));
+			ajaxify.refresh();
+		} catch (err) {
+			alerts.error(err);
+		}
+	});
+
+	$(document).on('click', '[component="ticketding/accept"], [component="ticketding/unaccept"]', async function (e) {
+		e.preventDefault();
+		const accept = this.getAttribute('component') === 'ticketding/accept';
+		const pid = $(this).parents('[data-pid]').attr('data-pid');
+		const tid = data().tid;
+		try {
+			if (accept) {
+				await api.put(`/plugins/ticketding/tickets/${tid}/answer`, { pid });
+			} else {
+				await api.del(`/plugins/ticketding/tickets/${tid}/answer`, {});
+			}
+			alerts.success(await tr(accept ? 'post.accepted' : 'post.unaccepted'));
+			ajaxify.refresh();
+		} catch (err) {
+			alerts.error(err);
+		}
+	});
+
+	hooks.on('action:ajaxify.end', () => {
+		if (notesPanel && !isTopicPage()) {
+			notesPanel.classList.add('hidden');
+		}
+		renderTicketBar();
+		markAnswer();
+		renderListBadges();
+	});
+	hooks.on('action:posts.loaded', markAnswer);
+	hooks.on('action:topics.loaded', renderListBadges);
+})();
