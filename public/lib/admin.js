@@ -22,6 +22,10 @@ export function init() {
 	$('#ticketding-run-automation').on('click', async () => {
 		try {
 			const result = await api.post('/plugins/ticketding/automation/run', {});
+			if (result.busy) {
+				alerts.alert({ type: 'info', message: 'Automation is already running, try again in a minute.' });
+				return;
+			}
 			alerts.success(`Stale: ${result.stale.length}, closed: ${result.closed.length}, digests: ${result.digest}`);
 		} catch (err) {
 			alerts.error(err);
