@@ -12,6 +12,7 @@ This document audits **nodebb-plugin-ticketding** against [NodeBB upstream docum
 - Second pass on 2026-12-14 on master at `f2d326c`, after PR #4 merged: the API routes, every `filterTids`/`filterUids` call and all client HTML sinks were checked again, and the remaining `lib/` behaviour was reviewed for issues the first pass did not cover (findings 6 to 10).
 - Third pass on 2026-12-14 on master at `8266248`, after PR #5 merged: every Benchpress output in `templates/` was listed (`grep -oE '\{\{[^{}]*\}\}'`), the remaining client modules (`public/lib/tickets.js`, `public/lib/admin.js`) were read in full, and notification text was compared with how core builds its own (findings 11 and 12).
 - Fourth pass on 2026-12-14 on master at `d433cd3`, after PR #6 merged: the data sources behind the JSON-LD and the accepted-answer handling were traced into core, including how core soft-deletes posts (finding 13). Language key parity was checked again (en-GB and de match).
+- Fifth pass on 2026-12-14 on master at `bb46bd2`, after PR #8 merged: the reward flow for accepted answers was compared with upstream nodebb-plugin-question-and-answer, the code added in PR #8 was re-read, the GitHub workflows were checked (triggers, permissions, action pins), and the npm package contents were listed with `npm pack --dry-run` (findings 14 to 16).
 
 Where the docs and current core disagree, core v4.17.0 is taken as the reference and the difference is noted.
 
@@ -19,7 +20,7 @@ Where the docs and current core disagree, core v4.17.0 is taken as the reference
 
 ## Findings
 
-Findings 4, 8, 9, 10 and the rest of 13 are fixed on branch `fix/audit-low-findings`; finding 7 was wrong and is withdrawn. Finding 13 was fixed in [PR #7](https://github.com/cloudron-io/nodebb-plugin-ticketding/pull/7) (merged as `2b6fbbc`). Findings 11 and 12 were fixed in [PR #6](https://github.com/cloudron-io/nodebb-plugin-ticketding/pull/6) (merged as `d433cd3`). Finding 6 was fixed in [PR #5](https://github.com/cloudron-io/nodebb-plugin-ticketding/pull/5) (merged as `8266248`). Findings 1 to 3 and 5 were fixed in [PR #4](https://github.com/cloudron-io/nodebb-plugin-ticketding/pull/4) (merged as `f2d326c`). The e2e suite (`test/e2e/flow.mjs`) has a check for each. Those checks fail on the code before PR #4, and pass in CI on NodeBB v4.14.3, v4.17.0 and the two-instance cluster setup.
+Findings 14 and 15 are fixed on branch `fix/answer-reward-once`. Findings 4, 8, 9, 10 and the rest of 13 were fixed in [PR #8](https://github.com/cloudron-io/nodebb-plugin-ticketding/pull/8) (merged as `bb46bd2`); finding 7 was wrong and is withdrawn. Finding 13 was fixed in [PR #7](https://github.com/cloudron-io/nodebb-plugin-ticketding/pull/7) (merged as `2b6fbbc`). Findings 11 and 12 were fixed in [PR #6](https://github.com/cloudron-io/nodebb-plugin-ticketding/pull/6) (merged as `d433cd3`). Finding 6 was fixed in [PR #5](https://github.com/cloudron-io/nodebb-plugin-ticketding/pull/5) (merged as `8266248`). Findings 1 to 3 and 5 were fixed in [PR #4](https://github.com/cloudron-io/nodebb-plugin-ticketding/pull/4) (merged as `f2d326c`). The e2e suite (`test/e2e/flow.mjs`) has a check for each. Those checks fail on the code before PR #4, and pass in CI on NodeBB v4.14.3, v4.17.0 and the two-instance cluster setup.
 
 | # | Severity | Finding | Status |
 |---|----------|---------|--------|
@@ -36,6 +37,9 @@ Findings 4, 8, 9, 10 and the rest of 13 are fixed on branch `fix/audit-low-findi
 | 11 | High | Topic titles were printed unescaped on the `/tickets` dashboard (stored XSS against staff) | Fixed |
 | 12 | Low | A topic title that is exactly one translation key was translated in notification text | Fixed |
 | 13 | Medium | Content of deleted posts was published in the topic page's JSON-LD | Fixed |
+| 14 | Medium | Rewards for accepted answers never fired; the counter moved only with a reward rule, once per rule, on repeats and on self-accepts | Fixed |
+| 15 | Info | The npm package shipped `NODEBB_STANDARDS_AUDIT.md` and `TECHNICAL.md` | Fixed |
+| 16 | Info | The Renovate `workflow_run` trigger does not check which repository the run came from | Accepted |
 
 ### 1. Client HTML escaping
 
@@ -139,7 +143,34 @@ When a moderator deletes the accepted answer or the top-voted reply, for example
 
 **Fix:** `addJsonLd` drops deleted posts other than the main post (a deleted main post means a deleted topic, whose page only privileged users can open). An e2e check deletes the accepted answer and the top-voted reply and looks for both texts in the guest page HTML; it fails on the previous code and passes with the fix.
 
-Follow-up, fixed on `fix/audit-low-findings`: `ticketAnswerPid` was not cleared when the answer was deleted, so the ticket stayed solved with a deleted answer. The plugin now listens to `action:post.delete` and `action:posts.purge`; when the removed post is the answer, the field is cleared and a solved ticket goes back to open (a closed one stays closed). e2e check: on the previous code the ticket stayed solved.
+Follow-up, fixed in PR #8: `ticketAnswerPid` was not cleared when the answer was deleted, so the ticket stayed solved with a deleted answer. The plugin now listens to `action:post.delete` and `action:posts.purge`; when the removed post is the answer, the field is cleared and a solved ticket goes back to open (a closed one stays closed). e2e check: on the previous code the ticket stayed solved.
+
+### 14. Reward counter for accepted answers
+
+`accept` in `lib/answer.js` calls `rewards.checkConditionAndRewardUser` and increments the answer author's `qanda/question.accepted` user field on every call. Nothing checks whether that post was already the answer, or had been accepted before.
+
+- Calling `PUT /api/v3/plugins/ticketding/tickets/:tid/answer` again with the same pid, or alternating accept and `DELETE`, adds 1 each time.
+- With "topic author can accept" on (the default), the topic author can do this for their own reply on their own ticket, or for a friend's.
+
+While fixing this, reading core's `rewards.checkConditionAndRewardUser` (`src/rewards/index.js:12`) showed two more problems, both inherited from upstream Q&A's `markSolved`:
+
+- Core calls `method` only when an enabled reward rule exists for the condition, once per rule, and compares its return value with the rule (`checkCondition`). The plugin's `method` incremented the counter and returned `undefined`. So the counter moved only when a rule existed, moved once per rule, and the comparison never passed: **a reward on "Times answers accepted" was never given.** The reference callers in nodebb-rewards-essentials return the current value.
+
+Confirmed end-to-end with a seeded rule (`greaterorequalthan 1`, unlimited claims): accepting the same reply three times (with unaccepts in between) and then the topic author's own reply gave the answer author +3 on the counter and 0 rewards, and the topic author +1. Severity raised to Medium because the feature did not work at all.
+
+**Fix:** `rewardAnswer` in `lib/answer.js` counts each pid once (atomic `incrObjectField` on `ticketding:rewarded`), skips the topic author's own reply, increments the counter itself, and passes a `method` that returns the new count. With the fix the same e2e check gives +1 on the counter and 1 reward for the answer author, and nothing for the topic author. Counters imported from Q&A keep their values; posts accepted before this change can be counted once more if accepted again.
+
+### 15. npm package contents
+
+`npm pack --dry-run` lists only runtime files plus `CHANGELOG.md`, `LICENSE`, `NOTICE`, `README.md`, `TECHNICAL.md` and this audit file. The audit and `TECHNICAL.md` are not needed at runtime. Harmless.
+
+**Fix:** both are in `.npmignore`; `npm pack --dry-run` lists 31 files.
+
+### 16. Renovate `workflow_run` trigger
+
+`.github/workflows/renovate.yml` starts a Renovate run when the `test` workflow succeeds on a branch named `renovate/*`. It does not check `github.event.workflow_run.head_repository`, so a fork PR on a branch with that name can start a run. The run uses the repository's own Renovate config and the app token; it does not check out or execute fork code. The worst case is an extra Renovate run. Accepted.
+
+Rest of the workflows: actions are pinned by commit SHA; `test.yml` runs with `contents: read`; `release.yml` runs only on version tags, checks the tag against `package.json` and the CHANGELOG entry, and publishes with npm provenance.
 
 ---
 

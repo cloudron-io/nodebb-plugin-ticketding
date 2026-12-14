@@ -14,8 +14,9 @@ sftp-config.json
 .env
 .env.*
 
-# Optional: exclude audit doc from package (uncomment if desired)
-# NODEBB_STANDARDS_AUDIT.md
+# Repo documentation, not needed at runtime
+NODEBB_STANDARDS_AUDIT.md
+TECHNICAL.md
 
 # Tests and repo tooling
 test/

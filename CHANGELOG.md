@@ -29,6 +29,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - The staff dashboard loads solved and closed tickets only when the view shows them.
 - Taking over an expired automation or import lock is atomic across NodeBB instances.
 - Internal notes are limited to 5000 characters.
+- Rewards on "Times answers accepted" are given; each accepted post counts once, and the topic author's own reply does not count.
 - Topic titles that are a translation key are shown as typed in notifications.
 - Topics cannot be assigned to groups that contain every user (`registered-users` and similar), privilege groups or hidden groups.
 

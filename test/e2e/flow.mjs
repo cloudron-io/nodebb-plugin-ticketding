@@ -222,6 +222,28 @@ let longNote = false;
 try { await alex.api('POST', `/plugins/ticketding/topics/${ld.tid}/notes`, { content: 'x'.repeat(5001) }); } catch (err) { longNote = err.message.includes(' -> 400 '); }
 check('notes longer than 5000 characters are refused', longNote, true);
 
+// Accepted answers: one reward per post, none for the topic author's own reply
+const REWARD = 'qanda/question.accepted';
+db(
+	['setAdd', 'conditions:active', REWARD],
+	['setAdd', `condition:${REWARD}:rewards`, 'e2e'],
+	['setObject', 'rewards:id:e2e', { id: 'e2e', rid: 'e2e/noop', condition: REWARD, conditional: 'greaterorequalthan', value: 1, claimable: 0, disabled: 'false' }],
+);
+const rw = await mara.api('POST', '/topics', { cid: ids.support, title: 'Reward check for accepted answers', content: 'Which reply helps?' });
+await settled(rw.tid, 'new');
+const rwReply = await alex.api('POST', `/topics/${rw.tid}`, { content: 'This reply is the answer.' });
+const rwOwn = await mara.api('POST', `/topics/${rw.tid}`, { content: 'My own reply.' });
+const accepted = uid => parseInt(db(['getObjectField', `user:${uid}`, REWARD])[0], 10) || 0;
+const rewarded = uid => db(['sortedSetScore', `uid:${uid}:rewards`, 'e2e'])[0] || 0;
+const rwBefore = [accepted(ids.alex), rewarded(ids.alex), accepted(ids.mara), rewarded(ids.mara)];
+for (let i = 0; i < 3; i += 1) {
+	await mara.api('PUT', `/plugins/ticketding/tickets/${rw.tid}/answer`, { pid: rwReply.pid });
+	await mara.api('DELETE', `/plugins/ticketding/tickets/${rw.tid}/answer`);
+}
+await mara.api('PUT', `/plugins/ticketding/tickets/${rw.tid}/answer`, { pid: rwOwn.pid });
+const rwAfter = [accepted(ids.alex), rewarded(ids.alex), accepted(ids.mara), rewarded(ids.mara)];
+check('answer author counted and rewarded once, topic author not at all', rwAfter.map((v, i) => v - rwBefore[i]), [1, 1, 0, 0]);
+
 // Dashboard loads solved and closed tickets only when the view shows them
 const activeView = await alex.api('GET', '/plugins/ticketding/tickets');
 const solvedView = await alex.api('GET', '/plugins/ticketding/tickets?queue=solved');
