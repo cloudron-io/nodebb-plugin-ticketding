@@ -23,6 +23,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Assigning a topic to a user who cannot read it is refused. Group assignments, note notifications, the daily digest and status notifications go only to users who can read the topic.
 - Client HTML escapes quotes, and assignee avatar URLs are escaped.
 - Topic titles are escaped on the `/tickets` dashboard.
+- Deleted posts are left out of the QAPage JSON-LD.
 - Topic titles that are a translation key are shown as typed in notifications.
 - Topics cannot be assigned to groups that contain every user (`registered-users` and similar), privilege groups or hidden groups.
 

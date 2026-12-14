@@ -193,6 +193,21 @@ await alex.api('PUT', `/plugins/ticketding/topics/${keyTitle.tid}/assignee`, { t
 const [notif] = db(['getObject', `notifications:ticketding:assign:${keyTitle.tid}:uid:${ids.mara}`]);
 check('notification text escapes translation keys in titles', [notif.bodyShort.includes('[[global:home]]'), notif.bodyShort.includes('&lsqb;&lsqb;global:home&rsqb;&rsqb;')], [false, true]);
 
+// Deleted posts leave the JSON-LD
+const ld = await mara.api('POST', '/topics', { cid: ids.support, title: 'Mail delivery stuck in queue', content: 'Outgoing mail stays queued.' });
+await settled(ld.tid, 'new');
+const ldAnswer = await alex.api('POST', `/topics/${ld.tid}`, { content: 'Answer-with-a-secret-7f3a in the relay settings.' });
+const ldVoted = await tobi.api('POST', `/topics/${ld.tid}`, { content: 'Upvoted-reply-with-a-secret-91bc here.' });
+await mara.api('PUT', `/posts/${ldVoted.pid}/vote`, { delta: 1 });
+await mara.api('PUT', `/plugins/ticketding/tickets/${ld.tid}/answer`, { pid: ldAnswer.pid });
+const guestPage = async () => (await fetch(`${BASE}/topic/${ld.tid}`)).text();
+const before = await guestPage();
+check('JSON-LD has the answer and the top-voted reply', [before.includes('Answer-with-a-secret-7f3a'), before.includes('Upvoted-reply-with-a-secret-91bc')], [true, true]);
+await admin.api('DELETE', `/posts/${ldAnswer.pid}/state`);
+await admin.api('DELETE', `/posts/${ldVoted.pid}/state`);
+const after = await guestPage();
+check('deleted posts are not in the page', [after.includes('Answer-with-a-secret-7f3a'), after.includes('Upvoted-reply-with-a-secret-91bc')], [false, false]);
+
 // Cluster: a settings change made through one instance reaches the others
 if (URLS.length > 1) {
 	db(['setObjectField', 'settings:ticketding', 'staleAfterDays', 9], ['cacheDel', 'settings:ticketding']);

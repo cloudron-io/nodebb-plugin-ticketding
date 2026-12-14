@@ -11,6 +11,7 @@ This document audits **nodebb-plugin-ticketding** against [NodeBB upstream docum
 - `npm run lint` and `npm test` were run.
 - Second pass on 2026-12-14 on master at `f2d326c`, after PR #4 merged: the API routes, every `filterTids`/`filterUids` call and all client HTML sinks were checked again, and the remaining `lib/` behaviour was reviewed for issues the first pass did not cover (findings 6 to 10).
 - Third pass on 2026-12-14 on master at `8266248`, after PR #5 merged: every Benchpress output in `templates/` was listed (`grep -oE '\{\{[^{}]*\}\}'`), the remaining client modules (`public/lib/tickets.js`, `public/lib/admin.js`) were read in full, and notification text was compared with how core builds its own (findings 11 and 12).
+- Fourth pass on 2026-12-14 on master at `d433cd3`, after PR #6 merged: the data sources behind the JSON-LD and the accepted-answer handling were traced into core, including how core soft-deletes posts (finding 13). Language key parity was checked again (en-GB and de match).
 
 Where the docs and current core disagree, core v4.17.0 is taken as the reference and the difference is noted.
 
@@ -18,7 +19,7 @@ Where the docs and current core disagree, core v4.17.0 is taken as the reference
 
 ## Findings
 
-Findings 11 and 12 are fixed on branch `fix/escape-titles`. Finding 6 was fixed in [PR #5](https://github.com/cloudron-io/nodebb-plugin-ticketding/pull/5) (merged as `8266248`). Findings 1 to 3 and 5 were fixed in [PR #4](https://github.com/cloudron-io/nodebb-plugin-ticketding/pull/4) (merged as `f2d326c`). The e2e suite (`test/e2e/flow.mjs`) has a check for each. Those checks fail on the code before PR #4, and pass in CI on NodeBB v4.14.3, v4.17.0 and the two-instance cluster setup.
+Finding 13 is fixed on branch `fix/jsonld-deleted-posts`. Findings 11 and 12 were fixed in [PR #6](https://github.com/cloudron-io/nodebb-plugin-ticketding/pull/6) (merged as `d433cd3`). Finding 6 was fixed in [PR #5](https://github.com/cloudron-io/nodebb-plugin-ticketding/pull/5) (merged as `8266248`). Findings 1 to 3 and 5 were fixed in [PR #4](https://github.com/cloudron-io/nodebb-plugin-ticketding/pull/4) (merged as `f2d326c`). The e2e suite (`test/e2e/flow.mjs`) has a check for each. Those checks fail on the code before PR #4, and pass in CI on NodeBB v4.14.3, v4.17.0 and the two-instance cluster setup.
 
 | # | Severity | Finding | Status |
 |---|----------|---------|--------|
@@ -34,6 +35,7 @@ Findings 11 and 12 are fixed on branch `fix/escape-titles`. Finding 6 was fixed 
 | 10 | Info | Any staff member can delete any note; note content has no length limit | Open |
 | 11 | High | Topic titles were printed unescaped on the `/tickets` dashboard (stored XSS against staff) | Fixed |
 | 12 | Low | A topic title that is exactly one translation key was translated in notification text | Fixed |
+| 13 | Medium | Content of deleted posts was published in the topic page's JSON-LD | Fixed |
 
 ### 1. Client HTML escaping
 
@@ -116,6 +118,20 @@ Pass 1 marked "Raw output" as fine because its search only matched `{{{ ... }}}`
 `translator.compile` already escapes `[[` inside an argument, except when the whole argument is a translation key (`Translator.escapeArg`, `public/src/modules/translator.common.js:542`). So only a title that is exactly one key, such as `[[global:home]]`, was translated instead of shown as typed. That allows misleading notification text.
 
 **Fix:** titles (and the group name in group assignment notifications) go through `translator.escape` before `translator.compile`; digest titles in `bodyLong` too. An e2e check reads the stored notification for a ticket titled `[[global:home]]`; it fails on the previous code and passes with the fix.
+
+### 13. Deleted posts in the JSON-LD
+
+`addJsonLd` in `lib/answer.js` loads the main post, the top-voted post (`tid:<tid>:posts:votes`) and the accepted answer with `posts.getPostsByPids` and puts their content into the page head. It never checks `deleted`.
+
+- Core's soft delete (`Posts.delete` in `src/posts/delete.js`) sets `deleted: 1` but leaves the post in `tid:<tid>:posts:votes`; only purge removes it.
+- `posts.getPostsByPids` (`src/posts/index.js:45`) returns the full parsed content of deleted posts. Core's topic page hides it later with `topics.modifyPostsByPrivilege`; `addJsonLd` does not call that.
+- `accept` refuses a deleted post, but nothing clears `ticketAnswerPid` when the answer is deleted afterwards (no `action:post.delete` listener).
+
+When a moderator deletes the accepted answer or the top-voted reply, for example because it contains credentials or personal data, the content stays in the `<script type="application/ld+json">` of the topic page for every visitor, guests and search engines included. Confirmed end-to-end: on the previous code, after an admin deleted the accepted answer and the top-voted reply, a guest's request for the topic page still returned both texts. The same code is in upstream nodebb-plugin-question-and-answer.
+
+**Fix:** `addJsonLd` drops deleted posts other than the main post (a deleted main post means a deleted topic, whose page only privileged users can open). An e2e check deletes the accepted answer and the top-voted reply and looks for both texts in the guest page HTML; it fails on the previous code and passes with the fix.
+
+Still open: `ticketAnswerPid` is not cleared when the answer is deleted, so the ticket stays solved with a deleted answer.
 
 ---
 
@@ -288,10 +304,10 @@ The hooks doc warns that `filter:<template>.build` may fire outside that page. `
 | package.json / nbbpm | ✅ Compliant |
 | library.js | ✅ Findings 2, 3, 5, 6 fixed; low findings 7 to 10 open |
 | Client | ✅ Escaping fixed (finding 1) |
-| Templates | ⚠️ JSON-LD escaping (finding 4); raw titles fixed (finding 11) |
+| Templates | ⚠️ JSON-LD escaping (finding 4); deleted post content fixed (finding 13) |
 | i18n | ✅ Compliant |
 | Hooks | ✅ Compliant |
 | Widgets | ⚪ Not applicable |
-| Security | ✅ Findings 1 to 3, 6, 11 and 12 fixed, with e2e checks |
+| Security | ✅ Findings 1 to 3, 6 and 11 to 13 fixed, with e2e checks |
 | Database | ✅ Compliant |
 | Style / lint / tests | ✅ Compliant; `eslint-config-nodebb` recommended |
