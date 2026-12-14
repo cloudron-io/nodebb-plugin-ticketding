@@ -171,6 +171,12 @@ check('assigning a user who cannot read the topic is refused', await refused(() 
 await admin.api('PUT', `/plugins/ticketding/topics/${secret.tid}/assignee`, { type: 'group', id: 'support-team' });
 const [alexFollows] = db(['isSetMember', `tid:${secret.tid}:followers`, ids.alex]);
 check('group assignment skips members who cannot read the topic', alexFollows, false);
+const followerCount = () => db(['setCount', `tid:${t.tid}:followers`])[0];
+const followersBefore = followerCount();
+check('assigning registered-users is refused', await refused(() => alex.api('PUT', `/plugins/ticketding/topics/${t.tid}/assignee`, { type: 'group', id: 'registered-users' }), 400), true);
+const everyoneBulk = await alex.api('POST', '/plugins/ticketding/tickets/bulk', { tids: [t.tid], action: 'assign', value: { type: 'group', id: 'registered-users' } });
+check('bulk assign to registered-users is refused', [everyoneBulk.results[0].ok, everyoneBulk.results[0].error], [false, '[[ticketding:error.group-not-assignable]]']);
+check('refused assignment leaves followers and assignee unchanged', [followerCount(), (await alex.api('GET', `/plugins/ticketding/topics/${t.tid}/assignee`)).assignee.name], [followersBefore, 'support-team']);
 
 // Cluster: a settings change made through one instance reaches the others
 if (URLS.length > 1) {
