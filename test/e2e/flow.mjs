@@ -178,6 +178,21 @@ const everyoneBulk = await alex.api('POST', '/plugins/ticketding/tickets/bulk', 
 check('bulk assign to registered-users is refused', [everyoneBulk.results[0].ok, everyoneBulk.results[0].error], [false, '[[ticketding:error.group-not-assignable]]']);
 check('refused assignment leaves followers and assignee unchanged', [followerCount(), (await alex.api('GET', `/plugins/ticketding/topics/${t.tid}/assignee`)).assignee.name], [followersBefore, 'support-team']);
 
+// Titles are user input
+const evil = await mara.api('POST', '/topics', { cid: ids.support, title: '<b>evil</b> [[global:home]]', content: 'Title with HTML and a translation key.' });
+await settled(evil.tid, 'new');
+const pageHtml = async s => (await s.req('GET', '/tickets')).json;
+const staffHtml = await pageHtml(alex);
+const ownHtml = await pageHtml(mara);
+check('dashboard escapes titles for staff', [staffHtml.includes('<b>evil</b>'), staffHtml.includes('&lt;b&gt;evil&lt;')], [false, true]);
+check('my tickets escapes titles', [ownHtml.includes('<b>evil</b>'), ownHtml.includes('&lt;b&gt;evil&lt;')], [false, true]);
+// translator.compile leaves an argument alone when the whole argument is a translation key
+const keyTitle = await mara.api('POST', '/topics', { cid: ids.support, title: '[[global:home]]', content: 'Title that is a translation key.' });
+await settled(keyTitle.tid, 'new');
+await alex.api('PUT', `/plugins/ticketding/topics/${keyTitle.tid}/assignee`, { type: 'user', id: ids.mara });
+const [notif] = db(['getObject', `notifications:ticketding:assign:${keyTitle.tid}:uid:${ids.mara}`]);
+check('notification text escapes translation keys in titles', [notif.bodyShort.includes('[[global:home]]'), notif.bodyShort.includes('&lsqb;&lsqb;global:home&rsqb;&rsqb;')], [false, true]);
+
 // Cluster: a settings change made through one instance reaches the others
 if (URLS.length > 1) {
 	db(['setObjectField', 'settings:ticketding', 'staleAfterDays', 9], ['cacheDel', 'settings:ticketding']);

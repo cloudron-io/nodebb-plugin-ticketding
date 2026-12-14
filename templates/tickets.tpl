@@ -96,7 +96,7 @@
 								{{{ end }}}
 							</td>
 							<td style="min-width: 260px;">
-								<a class="fw-semibold text-reset" href="{config.relative_path}/topic/{./slug}">{{./title}}</a>
+								<a class="fw-semibold text-reset" href="{config.relative_path}/topic/{./slug}">{./title}</a>
 								<div class="small text-secondary">
 									#{./tid} · {./author.username}
 									{{{ if ./category }}} · {./category.name}{{{ end }}}
@@ -136,7 +136,7 @@
 			{{{ each tickets }}}
 			<li class="list-group-item d-flex flex-wrap align-items-center gap-3 py-3 {{{ if ./needsReply }}}ticketding-needs-reply{{{ end }}}">
 				<span class="badge ticketding-status ticketding-status-{./status}"><i class="fa {./statusIcon}"></i> {tx(./statusLabel)}</span>
-				<a class="fw-semibold text-reset flex-grow-1" href="{config.relative_path}/topic/{./slug}">{{./title}}</a>
+				<a class="fw-semibold text-reset flex-grow-1" href="{config.relative_path}/topic/{./slug}">{./title}</a>
 				{{{ if ./needsReply }}}<span class="small fw-semibold ticketding-reply-needed">{{tx("ticketding:dashboard.reply-needed")}}</span>{{{ end }}}
 				<span class="small text-secondary timeago" title="{./lastposttimeISO}"></span>
 			</li>
