@@ -19,20 +19,20 @@ Where the docs and current core disagree, core v4.17.0 is taken as the reference
 
 ## Findings
 
-Finding 13 is fixed on branch `fix/jsonld-deleted-posts`. Findings 11 and 12 were fixed in [PR #6](https://github.com/cloudron-io/nodebb-plugin-ticketding/pull/6) (merged as `d433cd3`). Finding 6 was fixed in [PR #5](https://github.com/cloudron-io/nodebb-plugin-ticketding/pull/5) (merged as `8266248`). Findings 1 to 3 and 5 were fixed in [PR #4](https://github.com/cloudron-io/nodebb-plugin-ticketding/pull/4) (merged as `f2d326c`). The e2e suite (`test/e2e/flow.mjs`) has a check for each. Those checks fail on the code before PR #4, and pass in CI on NodeBB v4.14.3, v4.17.0 and the two-instance cluster setup.
+Findings 4, 8, 9, 10 and the rest of 13 are fixed on branch `fix/audit-low-findings`; finding 7 was wrong and is withdrawn. Finding 13 was fixed in [PR #7](https://github.com/cloudron-io/nodebb-plugin-ticketding/pull/7) (merged as `2b6fbbc`). Findings 11 and 12 were fixed in [PR #6](https://github.com/cloudron-io/nodebb-plugin-ticketding/pull/6) (merged as `d433cd3`). Finding 6 was fixed in [PR #5](https://github.com/cloudron-io/nodebb-plugin-ticketding/pull/5) (merged as `8266248`). Findings 1 to 3 and 5 were fixed in [PR #4](https://github.com/cloudron-io/nodebb-plugin-ticketding/pull/4) (merged as `f2d326c`). The e2e suite (`test/e2e/flow.mjs`) has a check for each. Those checks fail on the code before PR #4, and pass in CI on NodeBB v4.14.3, v4.17.0 and the two-instance cluster setup.
 
 | # | Severity | Finding | Status |
 |---|----------|---------|--------|
 | 1 | High | Client HTML escaping did not cover quotes; profile picture URLs were not escaped at all (stored XSS risk) | Fixed |
 | 2 | Medium | Per-topic API routes did not check read access to the topic | Fixed |
 | 3 | Medium | Assignment, note, digest and status notifications ignored read access, so they could expose topic titles | Fixed |
-| 4 | Low | JSON-LD can be invalid JSON for some titles and post contents | Open |
+| 4 | Low | JSON-LD could be invalid JSON for some titles and post contents | Fixed |
 | 5 | Medium | Global moderators missing from the assignable users list on NodeBB 4.17.0 | Fixed |
 | 6 | Medium | Staff could assign a topic to system groups such as `registered-users` through the API | Fixed |
-| 7 | Low | Answer routes return 400 instead of 403 when the caller may not accept an answer | Open |
-| 8 | Low | The staff dashboard loads every ticket on each request | Open |
-| 9 | Low | Expired-lock takeover is not atomic | Open |
-| 10 | Info | Any staff member can delete any note; note content has no length limit | Open |
+| 7 | Low | Answer routes return 400 instead of 403 when the caller may not accept an answer | Withdrawn (wrong) |
+| 8 | Low | The staff dashboard loaded every ticket on each request | Fixed |
+| 9 | Low | Expired-lock takeover was not atomic | Fixed |
+| 10 | Info | Note content had no length limit; any staff member can delete any note | Fixed (limit); delete rule accepted |
 | 11 | High | Topic titles were printed unescaped on the `/tickets` dashboard (stored XSS against staff) | Fixed |
 | 12 | Low | A topic title that is exactly one translation key was translated in notification text | Fixed |
 | 13 | Medium | Content of deleted posts was published in the topic page's JSON-LD | Fixed |
@@ -61,12 +61,14 @@ Core's `topics.follow` and `notifications.push` do not check privileges (`.dev/n
 
 **Fix:** recipients are filtered with `privileges.topics.filterUids('topics:read', ...)` in `lib/assign.js` (group follow and all assignment notifications), `lib/notes.js`, and `lib/automation.js` (status notification, daily digest). Assigning a single user who cannot read the topic is refused with `[[ticketding:error.assignee-cannot-read]]` (added to en-GB and de).
 
-### 4. JSON-LD output (`templates/partials/ticketding/topic-jsonld.tpl`)
+### 4. JSON-LD output (was `templates/partials/ticketding/topic-jsonld.tpl`)
 
 - Post content uses Benchpress `{{...}}`, which is raw output (tested: `{{x}}` is not escaped, `{x}` is). This is safe only because core sanitizes post HTML. A local test showed that `sanitize-html` encodes `<` inside attribute values, so `</script>` cannot come through. Same template as upstream nodebb-plugin-question-and-answer.
 - `jsonEscape` in `lib/answer.js` handles `\`, `"`, `\n`, `\t` but not `\r` or other control characters. Title and username are HTML-escaped with `{...}` but not JSON-escaped, so a title containing `\` produces invalid JSON-LD. This affects search engines, not users.
 
-**Fix (open):** build the object in JS and emit it with `JSON.stringify`, replacing `<` with `\u003c`.
+- Found while fixing: the page HTML goes through NodeBB's translator, so a `[[...]]` in a title or post inside the JSON-LD was translated.
+
+**Fix:** the template is removed. `addJsonLd` builds the object in JS and writes `JSON.stringify` output with `<`, `>`, `&`, U+2028, U+2029 and `[[` escaped as `\uXXXX` (the object has no nested arrays, so `[[` only occurs inside strings). User and post URLs are now absolute. e2e checks parse the JSON-LD of a ticket titled `<b>evil</b> [[global:home]]` and expect the raw title back; on the previous code the title came back HTML-escaped.
 
 ### 5. Global moderators group renamed in NodeBB 4.17.0
 
@@ -84,20 +86,26 @@ A staff member who calls `PUT /api/v3/plugins/ticketding/topics/:tid/assignee` w
 
 ### 7. 400 instead of 403 in the answer routes
 
-`PUT` and `DELETE /tickets/:tid/answer` throw `[[error:no-privileges]]`, which the `reply` wrapper in `lib/api.js` turns into 400. The request is still refused; only the status code is wrong.
+Withdrawn. The `reply` wrapper passes 400, but core's `helpers.formatApiResponse` changes the status to 403 for `[[error:no-privileges]]` (`src/controllers/helpers.js:606`). The e2e check now asserts 403, and it passes on the code before this change too. Pass 2 did not read `formatApiResponse` before reporting this.
 
 ### 8. Dashboard cost grows with every ticket ever created
 
 `staffView` in `lib/dashboard.js` reads all six status sets, including `solved` and `closed`, loads topic fields for every entry and runs `filterTids` on all of them, then filters and paginates in memory. Fine for hundreds or a few thousand tickets; each staff dashboard load gets slower as closed tickets pile up. Not measured.
 
+**Fix:** solved and closed tickets are loaded only for the Solved and Closed queues and the Solved, Closed and Any status filters. Otherwise the Solved and Closed sidebar counts come from the raw set sizes (`sortedSetsCard`), so they are not narrowed by category or read access, and the Solved, Closed and Any filter pills show no count. e2e checks compare the Solved count with the Solved queue and check which counts are shown.
+
 ### 9. Lock takeover
 
 `acquire` in `lib/lock.js` takes over an expired lock with a plain `setObject`. Two nodes that both see the same expired lock can both take it. This needs a crashed run (lock left behind for 15 minutes for automation, 2 for imports) and two nodes starting a run in the same moment. The worst case is a duplicated stale reply. Low.
 
+**Fix:** a takeover first calls `incrObjectField(key, 'takeover:<expired lockedAt>')`, which is atomic on every backend; only the caller that gets 1 takes the lock. `release` deletes those fields. A unit test (`test/lock.test.js`) runs two concurrent takeovers against an in-memory DB that interleaves calls; it fails on the previous code.
+
 ### 10. Notes
 
 - `DELETE /topics/:tid/notes/:noteId` lets any staff member delete any note, not only their own. This matches nodebb-plugin-internalnotes; listed so it is a conscious choice.
-- `POST /topics/:tid/notes` has no length limit on `content`. Staff only.
+- `POST /topics/:tid/notes` had no length limit on `content`. Staff only.
+
+**Fix:** notes are capped at 5000 characters (`[[error:content-too-long, 5000]]`, and `maxlength` on the textarea), with an e2e check. The delete rule stays as in internalnotes (accepted).
 
 ### 11. Unescaped topic titles on the dashboard
 
@@ -131,7 +139,7 @@ When a moderator deletes the accepted answer or the top-voted reply, for example
 
 **Fix:** `addJsonLd` drops deleted posts other than the main post (a deleted main post means a deleted topic, whose page only privileged users can open). An e2e check deletes the accepted answer and the top-voted reply and looks for both texts in the guest page HTML; it fails on the previous code and passes with the fix.
 
-Still open: `ticketAnswerPid` is not cleared when the answer is deleted, so the ticket stays solved with a deleted answer.
+Follow-up, fixed on `fix/audit-low-findings`: `ticketAnswerPid` was not cleared when the answer was deleted, so the ticket stayed solved with a deleted answer. The plugin now listens to `action:post.delete` and `action:posts.purge`; when the removed post is the answer, the field is cleared and a solved ticket goes back to open (a closed one stays closed). e2e check: on the previous code the ticket stayed solved.
 
 ---
 
@@ -142,7 +150,7 @@ Still open: `ticketAnswerPid` is not cleared when the answer is deleted, so the 
 | **id** | ✅ | `nodebb-plugin-ticketding`, matches the npm name; NodeBB downloads the package with the same name as the id |
 | **url** | ✅ | <https://github.com/cloudron-io/nodebb-plugin-ticketding> |
 | **library** | ✅ | `./library.js` (quickstart omits it and relies on `package.json` `main`; both work) |
-| **hooks** | ✅ | All 17 entries have `hook` and `method`; `priority` omitted (default 10) |
+| **hooks** | ✅ | All 19 entries have `hook` and `method`; `priority` omitted (default 10) |
 | **scss** | ✅ | `scss/ticketding.scss` |
 | **scripts** | ✅ | `public/lib/main.js` |
 | **acpScripts** | ⚪ | Not used; ACP code is the `admin/plugins/ticketding` module, loaded only on that page |
@@ -176,13 +184,13 @@ Still open: `ticketAnswerPid` is not cleared when the answer is deleted, so the 
 | **Hook methods** | ✅ | Every hook in `plugin.json` has a matching export |
 | **Core modules** | ✅ | `nodebb.require('./src/...')`. The plugins doc still shows `require.main.require`; core v4.17.0 defines `nodebb.require` as its replacement (`.dev/nodebb/nodebb-global.js`: "replaces the deprecated `require.main.require`") and the quickstart uses it. First mentioned under v4.13.0 in the core changelog; covered by `^4.14.3` |
 | **Route helpers** | ✅ | `setupAdminPageRoute`, `setupPageRoute`, `setupApiRoute`, as in quickstart |
-| **formatApiResponse** | ✅ | Every API handler responds through `helpers.formatApiResponse`. All thrown errors become 400, including `[[error:no-privileges]]` in the answer routes (403 would be more accurate) |
+| **formatApiResponse** | ✅ | Every API handler responds through `helpers.formatApiResponse`. Thrown errors are passed as 400; core turns `[[error:no-privileges]]` into 403 |
 | **API paths** | ✅ | Core mounts the `static:api.routes` router at `/api/v3/plugins` (`.dev/nodebb/src/routes/write/index.js:66`). Server `/ticketding/...` and client `api.get('/plugins/ticketding/...')` match |
 | **Error isolation** | ✅ | Action hooks are wrapped in `safe()`; JSON-LD errors are caught and logged |
 | **Cluster safety** | ✅ | Automation runs through `cron.addJob`; import progress and run locks are stored in the database. Expired-lock takeover in `lib/lock.js` is not atomic: two nodes can both take over a lock left by a crashed run. Rare; low impact |
 | **Access control** | ✅ | Read access checked on every per-topic route and notification (findings 2, 3); system groups cannot be assigned (finding 6) |
 
-**Verdict:** Compliant; low findings 7 to 10 open.
+**Verdict:** Compliant.
 
 ---
 
@@ -206,11 +214,11 @@ Still open: `ticketAnswerPid` is not cleared when the answer is deleted, so the 
 |-------------|--------|-------|
 | **Admin template** | ✅ | `templates/admin/plugins/ticketding.tpl`, rendered as `admin/plugins/ticketding` |
 | **Page template** | ✅ | `templates/tickets.tpl`, with `{{tx(...)}}` for all strings |
-| **Partial** | ⚠️ | `partials/ticketding/topic-jsonld.tpl`, see finding 4 |
-| **Raw output** | ✅ | Topic titles in `tickets.tpl` are escaped (finding 11). The only raw output left is sanitized post content in the JSON-LD partial (finding 4) |
+| **Partial** | ✅ | Removed; JSON-LD is built in JS (finding 4) |
+| **Raw output** | ✅ | Topic titles in `tickets.tpl` are escaped (finding 11). No raw output left |
 | **ACP header** | ⚪ | Quickstart imports `admin/partials/settings/header.tpl`; this plugin uses its own header with the same `acp-page-container` layout. Works; differs from the template |
 
-**Verdict:** Compliant except the JSON-LD partial (finding 4).
+**Verdict:** Compliant.
 
 ---
 
@@ -251,6 +259,8 @@ The docs require filters to "always `return` the payload" in the same shape. Eac
 | `action:topic.reply` | `{ post, data }` | ✅ |
 | `action:topic.move` | clone of data plus `fromCid`, `toCid`, `tid` (`topics/tools.js`) | ✅ |
 | `action:topics.purge` | `{ topics, uid }` | ✅ Uses the new hook; `action:topic.purge` is deprecated since v4.9.0 (`plugins/hooks.js`) |
+| `action:post.delete` | `{ post, uid }` (`posts/delete.js`) | ✅ |
+| `action:posts.purge` | `{ posts, uid }` (`posts/delete.js:92`) | ✅ |
 
 The hooks doc warns that `filter:<template>.build` may fire outside that page. `onTopicBuild` reads only `templateData` fields that core sets for the topic template.
 
@@ -290,7 +300,7 @@ The hooks doc warns that `filter:<template>.build` may fire outside that page. `
 
 - The style guide says third-party plugins are "free to disregard" the Airbnb style guide but are encouraged to follow it.
 - `npm run lint` passes. The config is a minimal custom one with almost no style rules. The quickstart uses `eslint-config-nodebb` (server) and `eslint-config-nodebb/public` (client), which apply core's rules.
-- `npm test` passes: 4 unit tests, all for `lib/status-machine.js`. CI also runs an e2e flow against NodeBB v4.14.3 and v4.17.0. The e2e flow covers read access on the API, bulk actions and assignments.
+- `npm test` passes: 7 unit tests for `lib/status-machine.js` and `lib/lock.js`. CI also runs an e2e flow against NodeBB v4.14.3 and v4.17.0. The e2e flow covers read access on the API, bulk actions and assignments.
 
 **Verdict:** Compliant. Recommended: switch to `eslint-config-nodebb`.
 
@@ -302,9 +312,9 @@ The hooks doc warns that `filter:<template>.build` may fire outside that page. `
 |------|--------|
 | plugin.json | ✅ Compliant |
 | package.json / nbbpm | ✅ Compliant |
-| library.js | ✅ Findings 2, 3, 5, 6 fixed; low findings 7 to 10 open |
+| library.js | ✅ Compliant |
 | Client | ✅ Escaping fixed (finding 1) |
-| Templates | ⚠️ JSON-LD escaping (finding 4); deleted post content fixed (finding 13) |
+| Templates | ✅ Compliant |
 | i18n | ✅ Compliant |
 | Hooks | ✅ Compliant |
 | Widgets | ⚪ Not applicable |

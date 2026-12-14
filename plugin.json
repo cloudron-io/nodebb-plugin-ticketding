@@ -21,7 +21,9 @@
 		{ "hook": "action:topic.save", "method": "onTopicSave" },
 		{ "hook": "action:topic.reply", "method": "onTopicReply" },
 		{ "hook": "action:topic.move", "method": "onTopicMove" },
-		{ "hook": "action:topics.purge", "method": "onTopicsPurge" }
+		{ "hook": "action:topics.purge", "method": "onTopicsPurge" },
+		{ "hook": "action:post.delete", "method": "onPostDelete" },
+		{ "hook": "action:posts.purge", "method": "onPostsPurge" }
 	],
 	"scss": [
 		"scss/ticketding.scss"

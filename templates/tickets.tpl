@@ -42,7 +42,7 @@
 		<section class="ticketding-list flex-grow-1 d-flex flex-column gap-3" style="min-width: 0; flex-basis: 560px;">
 			<div class="d-flex flex-wrap gap-2">
 				{{{ each statusFilters }}}
-				<a class="btn btn-sm rounded-pill {{{ if ./active }}}btn-dark{{{ else }}}btn-outline-secondary{{{ end }}}" href="{config.relative_path}{./href}">{tx(./label)} <strong class="ms-1">{./count}</strong></a>
+				<a class="btn btn-sm rounded-pill {{{ if ./active }}}btn-dark{{{ else }}}btn-outline-secondary{{{ end }}}" href="{config.relative_path}{./href}">{tx(./label)}{{{ if ./hasCount }}} <strong class="ms-1">{./count}</strong>{{{ end }}}</a>
 				{{{ end }}}
 			</div>
 

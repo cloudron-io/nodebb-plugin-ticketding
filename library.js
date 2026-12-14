@@ -233,3 +233,5 @@ plugin.onTopicSave = safe('topic.save', automation.onTopicSave);
 plugin.onTopicReply = safe('topic.reply', automation.onReply);
 plugin.onTopicMove = safe('topic.move', automation.onTopicMove);
 plugin.onTopicsPurge = safe('topics.purge', automation.onTopicsPurge);
+plugin.onPostDelete = safe('post.delete', ({ post, uid }) => answer.onPostsRemoved([post], uid));
+plugin.onPostsPurge = safe('posts.purge', ({ posts, uid }) => answer.onPostsRemoved(posts, uid));
