@@ -20,7 +20,18 @@ Where the docs and current core disagree, core v4.17.0 is taken as the reference
 
 ## Findings
 
-Findings 14 and 15 are fixed on branch `fix/answer-reward-once`. Findings 4, 8, 9, 10 and the rest of 13 were fixed in [PR #8](https://github.com/cloudron-io/nodebb-plugin-ticketding/pull/8) (merged as `bb46bd2`); finding 7 was wrong and is withdrawn. Finding 13 was fixed in [PR #7](https://github.com/cloudron-io/nodebb-plugin-ticketding/pull/7) (merged as `2b6fbbc`). Findings 11 and 12 were fixed in [PR #6](https://github.com/cloudron-io/nodebb-plugin-ticketding/pull/6) (merged as `d433cd3`). Finding 6 was fixed in [PR #5](https://github.com/cloudron-io/nodebb-plugin-ticketding/pull/5) (merged as `8266248`). Findings 1 to 3 and 5 were fixed in [PR #4](https://github.com/cloudron-io/nodebb-plugin-ticketding/pull/4) (merged as `f2d326c`). The e2e suite (`test/e2e/flow.mjs`) has a check for each. Those checks fail on the code before PR #4, and pass in CI on NodeBB v4.14.3, v4.17.0 and the two-instance cluster setup.
+All findings are fixed except 7 (withdrawn, it was wrong) and 16 (accepted). Each fix was merged through a pull request after CI passed on NodeBB v4.14.3, v4.17.0, and v4.17.0 on MongoDB with two instances behind `loader.js`:
+
+| PR | Merged as | Findings |
+|----|-----------|----------|
+| [#4](https://github.com/cloudron-io/nodebb-plugin-ticketding/pull/4) | `f2d326c` | 1, 2, 3, 5 |
+| [#5](https://github.com/cloudron-io/nodebb-plugin-ticketding/pull/5) | `8266248` | 6 |
+| [#6](https://github.com/cloudron-io/nodebb-plugin-ticketding/pull/6) | `d433cd3` | 11, 12 |
+| [#7](https://github.com/cloudron-io/nodebb-plugin-ticketding/pull/7) | `2b6fbbc` | 13 |
+| [#8](https://github.com/cloudron-io/nodebb-plugin-ticketding/pull/8) | `bb46bd2` | 4, 8, 9, 10, rest of 13 |
+| [#9](https://github.com/cloudron-io/nodebb-plugin-ticketding/pull/9) | `44d34e9` | 14, 15 |
+
+Findings 2 to 6 and 8 to 14 have automated tests: e2e checks in `test/e2e/flow.mjs`, and for 9 a unit test in `test/lock.test.js`. Each of those tests was run against the code before its PR and failed there. Finding 1 is client-side only and has no automated test; finding 15 is packaging, checked with `npm pack --dry-run`.
 
 | # | Severity | Finding | Status |
 |---|----------|---------|--------|
@@ -200,7 +211,7 @@ Rest of the workflows: actions are pinned by commit SHA; `test.yml` runs with `c
 |-------------|--------|-------|
 | **name** | ✅ | Prefixed `nodebb-plugin-` (docs: "must be prefixed") |
 | **main** | ✅ | `library.js` |
-| **nbbpm.compatibility** | ✅ | `^4.14.3`; required for the plugin to appear in nbbpm. CI tests v4.14.3 and v4.17.0 (`.github/workflows/test.yml`) |
+| **nbbpm.compatibility** | ✅ | `^4.14.3`; required for the plugin to appear in nbbpm. CI tests v4.14.3 and v4.17.0 on Redis, and v4.17.0 on MongoDB with two instances (`.github/workflows/test.yml`) |
 | **repository / bugs / keywords / license** | ✅ | Present; `AGPL-3.0-only` with `LICENSE` and `NOTICE` (Q&A code is BSD-2) |
 | **.npmignore** | ✅ | Excludes dev tooling, tests, `.dev/`, `.devcontainer/`; quickstart ships only `node_modules/` and `sftp-config.json` exclusions |
 
@@ -218,7 +229,7 @@ Rest of the workflows: actions are pinned by commit SHA; `test.yml` runs with `c
 | **formatApiResponse** | ✅ | Every API handler responds through `helpers.formatApiResponse`. Thrown errors are passed as 400; core turns `[[error:no-privileges]]` into 403 |
 | **API paths** | ✅ | Core mounts the `static:api.routes` router at `/api/v3/plugins` (`.dev/nodebb/src/routes/write/index.js:66`). Server `/ticketding/...` and client `api.get('/plugins/ticketding/...')` match |
 | **Error isolation** | ✅ | Action hooks are wrapped in `safe()`; JSON-LD errors are caught and logged |
-| **Cluster safety** | ✅ | Automation runs through `cron.addJob`; import progress and run locks are stored in the database. Expired-lock takeover in `lib/lock.js` is not atomic: two nodes can both take over a lock left by a crashed run. Rare; low impact |
+| **Cluster safety** | ✅ | Automation runs through `cron.addJob`; import progress and run locks are stored in the database. Taking over an expired lock is atomic (finding 9). CI runs the e2e flow on two instances behind `loader.js` |
 | **Access control** | ✅ | Read access checked on every per-topic route and notification (findings 2, 3); system groups cannot be assigned (finding 6) |
 
 **Verdict:** Compliant.
@@ -331,7 +342,7 @@ The hooks doc warns that `filter:<template>.build` may fire outside that page. `
 
 - The style guide says third-party plugins are "free to disregard" the Airbnb style guide but are encouraged to follow it.
 - `npm run lint` passes. The config is a minimal custom one with almost no style rules. The quickstart uses `eslint-config-nodebb` (server) and `eslint-config-nodebb/public` (client), which apply core's rules.
-- `npm test` passes: 7 unit tests for `lib/status-machine.js` and `lib/lock.js`. CI also runs an e2e flow against NodeBB v4.14.3 and v4.17.0. The e2e flow covers read access on the API, bulk actions and assignments.
+- `npm test` passes: 7 unit tests for `lib/status-machine.js` and `lib/lock.js`. CI also runs the e2e flow (`test/e2e/flow.mjs`) against NodeBB v4.14.3 and v4.17.0 on Redis, and v4.17.0 on MongoDB with two instances. Besides the ticket lifecycle, it covers read access on the API, bulk actions, assignments and notifications, escaping of titles on the dashboard, in notifications and in the JSON-LD, deleted posts, the dashboard loading rules, the note length limit and answer rewards. The client-side escaping from finding 1 has no automated test.
 
 **Verdict:** Compliant. Recommended: switch to `eslint-config-nodebb`.
 
@@ -349,6 +360,6 @@ The hooks doc warns that `filter:<template>.build` may fire outside that page. `
 | i18n | ✅ Compliant |
 | Hooks | ✅ Compliant |
 | Widgets | ⚪ Not applicable |
-| Security | ✅ Findings 1 to 3, 6 and 11 to 13 fixed, with e2e checks |
+| Security | ✅ Findings 1 to 3, 6 and 11 to 14 fixed |
 | Database | ✅ Compliant |
 | Style / lint / tests | ✅ Compliant; `eslint-config-nodebb` recommended |
