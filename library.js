@@ -26,9 +26,10 @@ plugin.init = async ({ router, middleware }) => {
 	await meta.settings.setOnEmpty(settings.HASH, settings.DEFAULTS);
 	routeHelpers.setupAdminPageRoute(router, '/admin/plugins/ticketding', renderAdmin);
 	routeHelpers.setupPageRoute(router, '/tickets', [middleware.ensureLoggedIn], dashboard.render);
-	// Old Q&A plugin links
+	// Old links of the Q&A and internalnotes plugins
 	routeHelpers.setupPageRoute(router, '/unsolved', [], (req, res) => controllerHelpers.redirect(res, '/tickets?status=active'));
 	routeHelpers.setupPageRoute(router, '/solved', [], (req, res) => controllerHelpers.redirect(res, '/tickets?queue=solved'));
+	routeHelpers.setupPageRoute(router, '/assigned', [], (req, res) => controllerHelpers.redirect(res, '/tickets?queue=mine'));
 
 	const cron = nodebb.require('./src/cron');
 	await cron.addJob({
