@@ -10,6 +10,7 @@ This document audits **nodebb-plugin-ticketding** against [NodeBB upstream docum
 - Every file in `library.js`, `lib/`, `public/lib/` and `templates/` was read.
 - `npm run lint` and `npm test` were run.
 - Second pass on 2026-12-14 on master at `f2d326c`, after PR #4 merged: the API routes, every `filterTids`/`filterUids` call and all client HTML sinks were checked again, and the remaining `lib/` behaviour was reviewed for issues the first pass did not cover (findings 6 to 10).
+- Third pass on 2026-12-14 on master at `8266248`, after PR #5 merged: every Benchpress output in `templates/` was listed (`grep -oE '\{\{[^{}]*\}\}'`), the remaining client modules (`public/lib/tickets.js`, `public/lib/admin.js`) were read in full, and notification text was compared with how core builds its own (findings 11 and 12).
 
 Where the docs and current core disagree, core v4.17.0 is taken as the reference and the difference is noted.
 
@@ -17,7 +18,7 @@ Where the docs and current core disagree, core v4.17.0 is taken as the reference
 
 ## Findings
 
-Findings 1 to 3 and 5 were fixed in [PR #4](https://github.com/cloudron-io/nodebb-plugin-ticketding/pull/4) (merged as `f2d326c`). The e2e suite (`test/e2e/flow.mjs`) has a check for each. Those checks fail on the code before PR #4, and pass in CI on NodeBB v4.14.3, v4.17.0 and the two-instance cluster setup.
+Findings 11 and 12 are fixed on branch `fix/escape-titles`. Finding 6 was fixed in [PR #5](https://github.com/cloudron-io/nodebb-plugin-ticketding/pull/5) (merged as `8266248`). Findings 1 to 3 and 5 were fixed in [PR #4](https://github.com/cloudron-io/nodebb-plugin-ticketding/pull/4) (merged as `f2d326c`). The e2e suite (`test/e2e/flow.mjs`) has a check for each. Those checks fail on the code before PR #4, and pass in CI on NodeBB v4.14.3, v4.17.0 and the two-instance cluster setup.
 
 | # | Severity | Finding | Status |
 |---|----------|---------|--------|
@@ -31,6 +32,8 @@ Findings 1 to 3 and 5 were fixed in [PR #4](https://github.com/cloudron-io/nodeb
 | 8 | Low | The staff dashboard loads every ticket on each request | Open |
 | 9 | Low | Expired-lock takeover is not atomic | Open |
 | 10 | Info | Any staff member can delete any note; note content has no length limit | Open |
+| 11 | High | Topic titles were printed unescaped on the `/tickets` dashboard (stored XSS against staff) | Fixed |
+| 12 | Low | A topic title that is exactly one translation key was translated in notification text | Fixed |
 
 ### 1. Client HTML escaping
 
@@ -93,6 +96,26 @@ A staff member who calls `PUT /api/v3/plugins/ticketding/topics/:tid/assignee` w
 
 - `DELETE /topics/:tid/notes/:noteId` lets any staff member delete any note, not only their own. This matches nodebb-plugin-internalnotes; listed so it is a conscious choice.
 - `POST /topics/:tid/notes` has no length limit on `content`. Staff only.
+
+### 11. Unescaped topic titles on the dashboard
+
+`templates/tickets.tpl` prints the title with `{{./title}}` in the staff view (line 99) and in "My tickets" (line 139). In Benchpress `{{x}}` is raw output (tested in pass 1: `{{x}}` is not escaped, `{x}` is).
+
+Core stores titles unescaped: `src/topics/create.js` only trims them, and `modifyTopic` in `src/topics/data.js` only casts to string. Core's own templates escape on output: harmony renders titles with `{{renderShortcodeEmoji(./title, ./titleEmoji)}}`, and that helper calls `escape(text)` (`public/src/modules/helpers.common.js:553`). `Topics.checkTitle` checks only length.
+
+Any user who can create a topic in a ticket category can put HTML and script into the title, and it runs in the browser of every staff member, including administrators, who opens `/tickets`. In "My tickets" it only reaches the author. Confirmed end-to-end: with a ticket titled `<b>evil</b> [[global:home]]`, the `/tickets` HTML on the previous code contains the raw `<b>evil</b>` for staff and for the author.
+
+Pass 1 marked "Raw output" as fine because its search only matched `{{{ ... }}}` blocks, not `{{...}}`.
+
+**Fix:** `{./title}` in both places. e2e checks for the staff view and "My tickets" fail on the previous code and pass with the fix.
+
+### 12. Titles in notification text
+
+`lib/automation.js`, `lib/assign.js` and `lib/notes.js` passed the raw title to `translator.compile`. Core uses `topics.getNotificationTitle(tid)`, which returns `translator.escape(title)` (`src/topics/index.js:327`). HTML in the title is escaped when the notification is translated, so this is not XSS.
+
+`translator.compile` already escapes `[[` inside an argument, except when the whole argument is a translation key (`Translator.escapeArg`, `public/src/modules/translator.common.js:542`). So only a title that is exactly one key, such as `[[global:home]]`, was translated instead of shown as typed. That allows misleading notification text.
+
+**Fix:** titles (and the group name in group assignment notifications) go through `translator.escape` before `translator.compile`; digest titles in `bodyLong` too. An e2e check reads the stored notification for a ticket titled `[[global:home]]`; it fails on the previous code and passes with the fix.
 
 ---
 
@@ -168,10 +191,10 @@ A staff member who calls `PUT /api/v3/plugins/ticketding/topics/:tid/assignee` w
 | **Admin template** | ✅ | `templates/admin/plugins/ticketding.tpl`, rendered as `admin/plugins/ticketding` |
 | **Page template** | ✅ | `templates/tickets.tpl`, with `{{tx(...)}}` for all strings |
 | **Partial** | ⚠️ | `partials/ticketding/topic-jsonld.tpl`, see finding 4 |
-| **Raw output** | ✅ | No `{{...}}` raw output in `tickets.tpl` or the admin template |
+| **Raw output** | ✅ | Topic titles in `tickets.tpl` are escaped (finding 11). The only raw output left is sanitized post content in the JSON-LD partial (finding 4) |
 | **ACP header** | ⚪ | Quickstart imports `admin/partials/settings/header.tpl`; this plugin uses its own header with the same `acp-page-container` layout. Works; differs from the template |
 
-**Verdict:** Compliant except the JSON-LD partial.
+**Verdict:** Compliant except the JSON-LD partial (finding 4).
 
 ---
 
@@ -182,7 +205,7 @@ A staff member who calls `PUT /api/v3/plugins/ticketding/topics/:tid/assignee` w
 | **Layout** | ✅ | `languages/en-GB/` and `languages/de/`, matching core's structure |
 | **File names** | ✅ | `ticketding.json` (plugin namespace) and `notifications.json`, which the doc says core merges into its own namespace; used for the `notificationType-*` labels core looks up |
 | **Key parity** | ✅ | `en-GB` and `de` have the same keys; all statically and dynamically built keys exist |
-| **Arguments** | ✅ | Server notifications use `translator.compile(key, title)` instead of hand-built strings, as the doc requires |
+| **Arguments** | ✅ | Server notifications use `translator.compile` with `translator.escape`d titles, as core does (finding 12) |
 | **ACP page** | ⚪ | `ticketding.tpl` and `admin.js` are English only. The quickstart ACP page is English only too |
 
 **Verdict:** Compliant.
@@ -232,6 +255,7 @@ The hooks doc warns that `filter:<template>.build` may fire outside that page. `
 - Bulk endpoint caps input at 100 tids.
 - Per-topic API routes and notifications check read access (findings 2, 3).
 - System, privilege and hidden groups cannot be assigned (finding 6).
+- Topic titles are escaped on the dashboard and in notification text (findings 11, 12).
 
 **Verdict:** Compliant.
 
@@ -264,10 +288,10 @@ The hooks doc warns that `filter:<template>.build` may fire outside that page. `
 | package.json / nbbpm | ✅ Compliant |
 | library.js | ✅ Findings 2, 3, 5, 6 fixed; low findings 7 to 10 open |
 | Client | ✅ Escaping fixed (finding 1) |
-| Templates | ⚠️ JSON-LD escaping (finding 4) |
+| Templates | ⚠️ JSON-LD escaping (finding 4); raw titles fixed (finding 11) |
 | i18n | ✅ Compliant |
 | Hooks | ✅ Compliant |
 | Widgets | ⚪ Not applicable |
-| Security | ✅ Findings 1 to 3 and 6 fixed, with e2e checks |
+| Security | ✅ Findings 1 to 3, 6, 11 and 12 fixed, with e2e checks |
 | Database | ✅ Compliant |
 | Style / lint / tests | ✅ Compliant; `eslint-config-nodebb` recommended |
