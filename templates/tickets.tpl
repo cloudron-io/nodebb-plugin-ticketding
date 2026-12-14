@@ -80,6 +80,7 @@
 						<tr data-tid="{./tid}">
 							<td><input type="checkbox" class="form-check-input ticketding-select" value="{./tid}" aria-label="{{tx("ticketding:dashboard.select")}}"></td>
 							<td>
+								{{{ if ./isTicket }}}
 								<div class="dropdown">
 									<button type="button" class="btn btn-sm p-0 border-0 dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false">
 										<span class="badge ticketding-status ticketding-status-{./status}"><i class="fa {./statusIcon}"></i> {tx(./statusLabel)}</span>
@@ -90,6 +91,9 @@
 										{{{ end }}}
 									</ul>
 								</div>
+								{{{ else }}}
+								<span class="badge ticketding-status ticketding-status-topic" title="{{tx("ticketding:status.topic-hint")}}"><i class="fa {./statusIcon}"></i> {tx(./statusLabel)}</span>
+								{{{ end }}}
 							</td>
 							<td style="min-width: 260px;">
 								<a class="fw-semibold text-reset" href="{config.relative_path}/topic/{./slug}">{{./title}}</a>

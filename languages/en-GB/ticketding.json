@@ -7,6 +7,8 @@
 	"status.stale": "Stale",
 	"status.solved": "Solved",
 	"status.closed": "Closed",
+	"status.topic": "Topic",
+	"status.topic-hint": "Assigned topic, not a ticket",
 
 	"filter.active": "All active",
 	"filter.new": "New",

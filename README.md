@@ -15,9 +15,9 @@ Ticketding replaces [nodebb-plugin-question-and-answer](https://github.com/NodeB
   - an author reply sets Waiting or Stale to *Open*, and reopens Solved or Closed tickets if the topic is not locked
   - Waiting tickets become *Stale* after 7 days, Stale tickets are *Closed* after 14 more days (both configurable, optional reply posted when a ticket turns stale, optional lock on close)
 - **Accepted answer**: the topic author or staff accept a reply as the answer. The ticket is solved, the answer is shown under the first post and the page gets QAPage structured data.
-- **Internal notes**: staff-only notes per topic, with notifications to staff watching the topic.
-- **Assignment**: assign a ticket to a user or a group. Assignees follow the topic and get a notification.
-- **Dashboard** at `/tickets`: queues (All, Unassigned, Mine, My groups, Solved, Closed), status filters with counts, category filter, search, sorting, bulk status and assignment changes. Regular users see their own tickets there.
+- **Internal notes**: staff-only notes on any topic, ticket or not, with notifications to staff watching the topic.
+- **Assignment**: assign any topic, ticket or not, to a user or a group. Assignees follow the topic and get a notification. On a topic that is not a ticket, staff see a bar with the assignee and notes; nothing changes for other users.
+- **Dashboard** at `/tickets`: queues (All, Unassigned, Mine, My groups, Solved, Closed), status filters with counts, category filter, search, sorting, bulk status and assignment changes. Mine and My groups also list assigned topics that are not tickets, marked *Topic*. Regular users see their own tickets there.
 - **Daily digest**: optional notification to each staff member listing tickets assigned to them that need attention.
 - **Topic history**: every status change, answer and conversion is logged as a topic event.
 
@@ -55,9 +55,9 @@ What the import does:
 - Every Q&A question becomes a ticket, in any category. The ticket categories only decide which new topics become tickets.
 - Solved questions keep their accepted answer. Unsolved ones become *Waiting for feedback* when staff posted last, *Open* when someone else did, *New* without replies.
 - The stale timer starts at the import: imported tickets that are *Waiting for feedback* get the stale reply after the configured days unless someone replies.
-- Notes and assignments are copied. Notification settings carry over because the notification types keep their names.
+- Notes and open assignments are copied, on tickets and other topics alike. Assignments marked resolved in nodebb-plugin-internalnotes are left out; if an earlier Ticketding build imported them, running the import again removes them. Notification settings carry over because the notification types keep their names.
 - Both imports can run again; data that was already imported is skipped. The old plugins' data is left in place.
-- Old `/solved` and `/unsolved` links redirect to the dashboard. Topic history entries written by the Q&A plugin still display.
+- Old `/solved`, `/unsolved` and `/assigned` links redirect to the dashboard. Topic history entries written by the Q&A plugin still display.
 
 ## License
 

@@ -42,10 +42,28 @@ check('Q&A question outside ticket categories becomes a ticket', await status(id
 const q2 = await runImport('qanda');
 check('import qanda again skips everything', [q2.imported, q2.skipped], [0, 3]);
 const n = await runImport('internalnotes');
-check('import internalnotes: 1 note, 1 assignment', [n.status, n.notes, n.assignments], ['done', 1, 1]);
+check('import internalnotes: 2 notes, 2 open assignments, 1 resolved one cleared', [n.status, n.notes, n.assignments, n.resolvedCleared], ['done', 2, 2, 1]);
+check('resolved legacy assignment removed', (await admin.api('GET', `/plugins/ticketding/topics/${ids.legacySolvedTid}/assignee`)).assignee, null);
 const legacyNotes = await admin.api('GET', `/plugins/ticketding/topics/${ids.legacyTid}/notes`);
 check('legacy note readable', legacyNotes.notes.map(x => x.content), ['Legacy note from internalnotes']);
 check('legacy assignment', (await admin.api('GET', `/plugins/ticketding/topics/${ids.legacyTid}/assignee`)).assignee.name, 'alex');
+
+// Assigned topic outside the ticket categories
+const assignedTid = ids.assignedTopicTid;
+const assignedPage = (await alex.req('GET', `/api/topic/${assignedTid}`)).json;
+check('assigned topic is no ticket but staff see assignee and notes', [assignedPage.ticketding, assignedPage.ticketdingStaff.assignee.name, assignedPage.ticketdingStaff.noteCount], [null, 'alex', 1]);
+let mineQueue = await alex.api('GET', '/plugins/ticketding/tickets?queue=mine');
+const topicRow = mineQueue.tickets.find(x => x.tid === assignedTid);
+check('Mine lists the assigned topic as a topic', topicRow && [topicRow.status, topicRow.isTicket], ['topic', false]);
+check('Mine leaves out the resolved assignment', mineQueue.tickets.some(x => x.tid === ids.legacySolvedTid), false);
+check('All leaves out assigned topics', (await alex.api('GET', '/plugins/ticketding/tickets')).tickets.some(x => x.tid === assignedTid), false);
+const topicBulk = await alex.api('POST', '/plugins/ticketding/tickets/bulk', { tids: [assignedTid], action: 'status', value: 'closed' });
+check('status change on a topic is refused', topicBulk.results[0].ok, false);
+await alex.api('DELETE', `/plugins/ticketding/topics/${assignedTid}/assignee`);
+mineQueue = await alex.api('GET', '/plugins/ticketding/tickets?queue=mine');
+check('unassigned topic leaves Mine', mineQueue.tickets.some(x => x.tid === assignedTid), false);
+const oldAssigned = await fetch(`${BASE}/assigned`, { redirect: 'manual' });
+check('/assigned redirects to Mine', (oldAssigned.headers.get('location') || '').endsWith('/tickets?queue=mine'), true);
 
 // Lifecycle
 const t = await mara.api('POST', '/topics', { cid: ids.support, title: 'Backup to S3 fails after update', content: 'Nightly backups stop with SignatureDoesNotMatch.' });

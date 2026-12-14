@@ -18,7 +18,11 @@ function summary(source, s) {
 		const failed = s.failed ? `, ${s.failed} failed (see the NodeBB log)` : '';
 		return `${s.imported} of ${plural(s.total, 'question', 'questions')} imported, ${s.solved} of them solved, ${s.skipped} already imported${failed}.`;
 	}
-	return `${plural(s.notes, 'note', 'notes')} and ${plural(s.assignments, 'assignment', 'assignments')} imported.`;
+	const resolved = [
+		s.resolvedSkipped ? `${plural(s.resolvedSkipped, 'resolved assignment', 'resolved assignments')} left out` : '',
+		s.resolvedCleared ? `${plural(s.resolvedCleared, 'resolved assignment', 'resolved assignments')} from an earlier import removed` : '',
+	].filter(Boolean).join(', ');
+	return `${plural(s.notes, 'note', 'notes')} and ${plural(s.assignments, 'assignment', 'assignments')} imported${resolved ? `; ${resolved}` : ''}.`;
 }
 
 function describe(source, s) {

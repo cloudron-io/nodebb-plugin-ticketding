@@ -59,6 +59,31 @@
 
 	// --- Ticket bar on the topic page ---
 
+	async function staffButtons(staff) {
+		const assignLabel = staff.assignee ? assigneeHtml(staff.assignee) : `<span class="text-danger">${escapeHtml(await tr('bar.not-assigned'))}</span>`;
+		const notesLabel = await translator.translate(`[[ticketding:bar.notes, ${staff.noteCount || 0}]]`);
+		return `<button type="button" class="btn btn-sm btn-light border ticketding-open-assign d-inline-flex align-items-center gap-1">${assignLabel}</button>
+			<button type="button" class="btn btn-sm btn-light border ticketding-open-notes"><i class="fa fa-note-sticky text-warning"></i> ${escapeHtml(notesLabel)}</button>`;
+	}
+
+	// Not a ticket: staff still see assignment and notes, as with nodebb-plugin-internalnotes
+	async function renderStaffBar(d, anchor) {
+		const staff = d.ticketdingStaff || {};
+		if (!d.ticketdingIsStaff || (!staff.assignee && !staff.noteCount)) {
+			return;
+		}
+		const bar = document.createElement('section');
+		bar.className = 'ticketding-bar ticketding-bar-topic card card-body py-2 px-3 mb-3';
+		bar.setAttribute('aria-label', await tr('bar.staff'));
+		bar.innerHTML = `
+			<div class="d-flex flex-wrap align-items-center gap-2">
+				<span class="text-uppercase fw-bold small ticketding-staff-label">${escapeHtml(await tr('bar.staff'))}</span>
+				${await staffButtons(staff)}
+				<button type="button" class="btn btn-sm btn-light border ticketding-convert ms-auto"><i class="fa fa-ticket"></i> ${escapeHtml(await tr('tool.make-ticket'))}</button>
+			</div>`;
+		anchor.parentNode.insertBefore(bar, anchor);
+	}
+
 	async function renderTicketBar() {
 		document.querySelectorAll('.ticketding-bar').forEach(el => el.remove());
 		const d = data();
@@ -68,7 +93,11 @@
 			return;
 		}
 		const anchor = document.querySelector('[component="topic"]');
-		if (!anchor || !ticket) {
+		if (!anchor) {
+			return;
+		}
+		if (!ticket) {
+			await renderStaffBar(d, anchor);
 			return;
 		}
 
@@ -98,8 +127,6 @@
 		if (isStaff) {
 			const staff = d.ticketdingStaff || {};
 			const statusItems = (await Promise.all(STATUSES.map(async s => `<li><a class="dropdown-item ${s === ticket.status ? 'active' : ''}" href="#" data-ticketding-status="${s}"><i class="fa fa-fw ${ICONS[s]}"></i> ${escapeHtml(await tr(`status.${s}`))}</a></li>`))).join('');
-			const assignLabel = staff.assignee ? assigneeHtml(staff.assignee) : `<span class="text-danger">${escapeHtml(await tr('bar.not-assigned'))}</span>`;
-			const notesLabel = await translator.translate(`[[ticketding:bar.notes, ${staff.noteCount || 0}]]`);
 			staffRow = `
 				<div class="d-flex flex-wrap align-items-center gap-2 mt-2">
 					<span class="text-uppercase fw-bold small ticketding-staff-label">${escapeHtml(await tr('bar.staff'))}</span>
@@ -107,8 +134,7 @@
 						<button type="button" class="btn btn-sm btn-light border dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false">${escapeHtml(await tr('bar.change-status'))}</button>
 						<ul class="dropdown-menu">${statusItems}</ul>
 					</div>
-					<button type="button" class="btn btn-sm btn-light border ticketding-open-assign d-inline-flex align-items-center gap-1">${assignLabel}</button>
-					<button type="button" class="btn btn-sm btn-light border ticketding-open-notes"><i class="fa fa-note-sticky text-warning"></i> ${escapeHtml(notesLabel)}</button>
+					${await staffButtons(staff)}
 				</div>`;
 		}
 

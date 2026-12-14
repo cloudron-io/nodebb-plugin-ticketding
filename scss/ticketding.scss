@@ -12,6 +12,7 @@
 	&.ticketding-status-stale { background: #eceef0 !important; color: #444b52 !important; }
 	&.ticketding-status-solved { background: #e3f4ea !important; color: #17673b !important; }
 	&.ticketding-status-closed { background: #343a40 !important; color: #fff !important; }
+	&.ticketding-status-topic { background: #f8f9fa !important; color: #212529 !important; box-shadow: inset 0 0 0 1px #ced4da; }
 }
 
 .ticketding-bar {

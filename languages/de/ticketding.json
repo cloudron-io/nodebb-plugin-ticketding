@@ -6,6 +6,8 @@
 	"status.stale": "Inaktiv",
 	"status.solved": "Gelöst",
 	"status.closed": "Geschlossen",
+	"status.topic": "Thema",
+	"status.topic-hint": "Zugewiesenes Thema, kein Ticket",
 	"filter.active": "Alle aktiven",
 	"filter.new": "Neu",
 	"filter.open": "Offen",
