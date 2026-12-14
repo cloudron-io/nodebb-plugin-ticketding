@@ -24,6 +24,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Client HTML escapes quotes, and assignee avatar URLs are escaped.
 - Topic titles are escaped on the `/tickets` dashboard.
 - Deleted posts are left out of the QAPage JSON-LD.
+- QAPage JSON-LD is valid JSON for every title and post, and `[[...]]` in it is no longer translated.
+- Deleting the accepted answer reopens a solved ticket.
+- The staff dashboard loads solved and closed tickets only when the view shows them.
+- Taking over an expired automation or import lock is atomic across NodeBB instances.
+- Internal notes are limited to 5000 characters.
 - Topic titles that are a translation key are shown as typed in notifications.
 - Topics cannot be assigned to groups that contain every user (`registered-users` and similar), privilege groups or hidden groups.
 

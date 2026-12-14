@@ -226,7 +226,7 @@
 			<div class="ticketding-notes-list"></div>
 			<div class="ticketding-notes-form">
 				<label class="visually-hidden" for="ticketding-note-input">${escapeHtml(placeholder)}</label>
-				<textarea id="ticketding-note-input" class="form-control" rows="3" placeholder="${escapeHtml(placeholder)}"></textarea>
+				<textarea id="ticketding-note-input" class="form-control" rows="3" maxlength="5000" placeholder="${escapeHtml(placeholder)}"></textarea>
 				<div class="d-flex gap-2 mt-2">
 					<button type="button" class="btn btn-warning btn-sm fw-semibold ticketding-note-add">${escapeHtml(add)}</button>
 					<button type="button" class="btn btn-secondary btn-sm ticketding-note-close">${escapeHtml(close)}</button>

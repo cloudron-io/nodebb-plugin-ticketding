@@ -82,15 +82,22 @@ check('staff reply again -> waiting', await settled(t.tid, 'waiting'), 'waiting'
 
 // Answer
 let denied = false;
-try { await tobi.api('PUT', `/plugins/ticketding/tickets/${t.tid}/answer`, { pid: staffReply.pid }); } catch { denied = true; }
-check('other user cannot accept an answer', denied, true);
+try { await tobi.api('PUT', `/plugins/ticketding/tickets/${t.tid}/answer`, { pid: staffReply.pid }); } catch (err) { denied = err.message.includes(' -> 403 '); }
+check('other user cannot accept an answer (403)', denied, true);
 await mara.api('PUT', `/plugins/ticketding/tickets/${t.tid}/answer`, { pid: staffReply.pid });
 check('author accepts answer -> solved', await status(t.tid), 'solved');
 const topicPage = (await mara.req('GET', `/api/topic/${t.tid}`)).json;
 check('answer copy injected after first post', topicPage.posts.slice(0, 2).map(p => p.pid), [topicPage.mainPid, staffReply.pid]);
 check('status icon in topic data', topicPage.icons.some(i => i.classes.includes('ticketding-status-solved')), true);
 const html = await (await fetch(`${BASE}/topic/${t.tid}`)).text();
-check('QAPage JSON-LD in page', html.includes('"@type": "QAPage"') && html.includes('"acceptedAnswer"'), true);
+// Core can add its own ld+json blocks; pick ours. Unparseable JSON counts as missing.
+const jsonLd = page => [...page.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)]
+	.map(([, json]) => {
+		try { return JSON.parse(json); } catch { return null; }
+	})
+	.find(data => data && data['@type'] === 'QAPage') || null;
+const qa = jsonLd(html);
+check('QAPage JSON-LD in page with the accepted answer', [qa && qa['@type'], qa && qa.mainEntity.acceptedAnswer.length], ['QAPage', 1]);
 await mara.api('POST', `/topics/${t.tid}`, { content: 'Thanks, works now. One more question though.' });
 check('author reply on solved (unlocked) -> open', await settled(t.tid, 'open'), 'open');
 check('answer removed on reopen', (await ticket(t.tid)).answerPid, 0);
@@ -207,6 +214,23 @@ await admin.api('DELETE', `/posts/${ldAnswer.pid}/state`);
 await admin.api('DELETE', `/posts/${ldVoted.pid}/state`);
 const after = await guestPage();
 check('deleted posts are not in the page', [after.includes('Answer-with-a-secret-7f3a'), after.includes('Upvoted-reply-with-a-secret-91bc')], [false, false]);
+check('deleting the answer reopens the solved ticket', [await settled(ld.tid, 'open'), (await ticket(ld.tid)).answerPid], ['open', 0]);
+const evilPage = await (await fetch(`${BASE}/topic/${evil.tid}`)).text();
+const evilLd = jsonLd(evilPage);
+check('JSON-LD is valid JSON and keeps the raw title', evilLd && evilLd.mainEntity.name, '<b>evil</b> [[global:home]]');
+let longNote = false;
+try { await alex.api('POST', `/plugins/ticketding/topics/${ld.tid}/notes`, { content: 'x'.repeat(5001) }); } catch (err) { longNote = err.message.includes(' -> 400 '); }
+check('notes longer than 5000 characters are refused', longNote, true);
+
+// Dashboard loads solved and closed tickets only when the view shows them
+const activeView = await alex.api('GET', '/plugins/ticketding/tickets');
+const solvedView = await alex.api('GET', '/plugins/ticketding/tickets?queue=solved');
+const anyView = await alex.api('GET', '/plugins/ticketding/tickets?status=any');
+const pill = (view, id) => view.statusFilters.find(f => f.id === id);
+check('solved queue lists only solved tickets', solvedView.tickets.length > 0 && solvedView.tickets.every(x => x.status === 'solved'), true);
+check('solved count in the active view matches the solved queue', activeView.queues.find(q => q.id === 'solved').count, solvedView.total);
+check('done status counts are hidden until loaded', [pill(activeView, 'solved').hasCount, pill(activeView, 'any').hasCount, pill(anyView, 'any').hasCount], [false, false, true]);
+check('any view includes solved tickets', anyView.tickets.some(x => x.status === 'solved'), true);
 
 // Cluster: a settings change made through one instance reaches the others
 if (URLS.length > 1) {
