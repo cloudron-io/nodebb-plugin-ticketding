@@ -147,6 +147,31 @@ check('moved back -> ticket with previous status', await status(t.tid), 'open');
 // Events
 const events = (await admin.api('GET', `/topics/${t.tid}/events`)).events.map(e => e.type);
 check('topic events logged', ['ticketding.status.waiting', 'ticketding.answer', 'ticketding.status.stale', 'ticketding.status.closed'].every(e => events.includes(e)), true);
+const assignable = await alex.api('GET', '/plugins/ticketding/assignable-users');
+check('global moderators are in the assignable users list', assignable.users.some(u => u.uid === ids.alex), true);
+
+// Read access: a category only admins can read
+const hidden = await admin.api('POST', '/categories', { name: 'Staff only' });
+const [newModName] = db(['isSortedSetMember', 'groups:createtime', 'global-moderators']);
+for (const group of ['registered-users', newModName ? 'global-moderators' : 'Global Moderators', 'guests']) {
+	for (const priv of ['groups:read', 'groups:topics:read']) {
+		await admin.api('DELETE', `/categories/${hidden.cid}/privileges/${priv}/${encodeURIComponent(group)}`);
+	}
+}
+const secret = await admin.api('POST', '/topics', { cid: hidden.cid, title: 'Internal: pricing change', content: 'Not for customers.' });
+const refused = async (fn, status = 403) => {
+	try { await fn(); } catch (err) { return err.message.includes(` -> ${status} `); }
+	return false;
+};
+check('customer cannot read ticket data of an unreadable topic', await refused(() => mara.api('GET', `/plugins/ticketding/tickets/${secret.tid}`)), true);
+check('staff cannot read notes of an unreadable topic', await refused(() => alex.api('GET', `/plugins/ticketding/topics/${secret.tid}/notes`)), true);
+const hiddenBulk = await alex.api('POST', '/plugins/ticketding/tickets/bulk', { tids: [secret.tid], action: 'unassign' });
+check('bulk refuses an unreadable topic', [hiddenBulk.results[0].ok, hiddenBulk.results[0].error], [false, '[[error:no-privileges]]']);
+check('assigning a user who cannot read the topic is refused', await refused(() => admin.api('PUT', `/plugins/ticketding/topics/${secret.tid}/assignee`, { type: 'user', id: ids.mara }), 400), true);
+await admin.api('PUT', `/plugins/ticketding/topics/${secret.tid}/assignee`, { type: 'group', id: 'support-team' });
+const [alexFollows] = db(['isSetMember', `tid:${secret.tid}:followers`, ids.alex]);
+check('group assignment skips members who cannot read the topic', alexFollows, false);
+
 // Cluster: a settings change made through one instance reaches the others
 if (URLS.length > 1) {
 	db(['setObjectField', 'settings:ticketding', 'staleAfterDays', 9], ['cacheDel', 'settings:ticketding']);

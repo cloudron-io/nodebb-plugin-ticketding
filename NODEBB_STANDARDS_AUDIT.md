@@ -1,0 +1,241 @@
+# NodeBB Plugin Standards Audit
+
+This document audits **nodebb-plugin-ticketding** against [NodeBB upstream documentation](https://docs.nodebb.org/development/) and the [nodebb-plugin-quickstart](https://github.com/NodeBB/nodebb-plugin-quickstart) template. References: [development](https://docs.nodebb.org/development/), [quickstart](https://docs.nodebb.org/development/quickstart/), [plugins](https://docs.nodebb.org/development/plugins/), [plugin.json](https://docs.nodebb.org/development/plugins/plugin.json/), [hooks](https://docs.nodebb.org/development/plugins/hooks/), [statics](https://docs.nodebb.org/development/plugins/statics/), [libraries](https://docs.nodebb.org/development/plugins/libraries/), [i18n](https://docs.nodebb.org/development/i18n/), [style guide](https://docs.nodebb.org/development/style-guide/), [widgets](https://docs.nodebb.org/development/widgets/).
+
+## How this audit was done
+
+- All ten doc pages above were read on 2026-12-14.
+- The quickstart repo was cloned at commit `7d95f55` (2026-12-11). It is now a TypeScript template (`nodebb-plugin-quickstart-ts`, `nbbpm.compatibility: ^4.14.0`).
+- Every hook payload was checked against the place where core fires it, in the NodeBB checkout at `.dev/nodebb` (v4.17.0, from its `package.json`).
+- Every file in `library.js`, `lib/`, `public/lib/` and `templates/` was read.
+- `npm run lint` and `npm test` were run.
+
+Where the docs and current core disagree, core v4.17.0 is taken as the reference and the difference is noted.
+
+---
+
+## Findings
+
+Findings 1 to 3 and 5 are fixed on branch `fix/read-access-and-xss`. The e2e suite (`test/e2e/flow.mjs`) has a check for each; all of those checks fail on the previous code and pass with the fix (run against NodeBB v4.17.0 with Redis).
+
+| # | Severity | Finding | Status |
+|---|----------|---------|--------|
+| 1 | High | Client HTML escaping did not cover quotes; profile picture URLs were not escaped at all (stored XSS risk) | Fixed |
+| 2 | Medium | Per-topic API routes did not check read access to the topic | Fixed |
+| 3 | Medium | Assignment, note, digest and status notifications ignored read access, so they could expose topic titles | Fixed |
+| 4 | Low | JSON-LD can be invalid JSON for some titles and post contents | Open |
+| 5 | Medium | Global moderators missing from the assignable users list on NodeBB 4.17.0 | Fixed |
+
+### 1. Client HTML escaping
+
+- `escapeHtml` in `public/lib/main.js` and `public/lib/modules/assign-modal.js` set `textContent` and read back `innerHTML`. That escapes `&`, `<`, `>` but not `"` or `'`, so every `attr="${escapeHtml(...)}"` could be broken out of.
+- `u.picture` was inserted into `<img src="...">` without any escaping (`main.js`, `assign-modal.js`).
+
+Core checks picture URLs with `validator.isURL` (`.dev/nodebb/src/api/users.js` `changePicture`, `.dev/nodebb/src/user/data.js` `isValidUserUrlField`). A local test showed that `validator.isURL('https://a.com/x"onerror=alert(1)//', ...)` returns `true`, so a `"` can reach the attribute. Pictures set by SSO plugins or ActivityPub do not go through `changePicture` at all.
+
+**Fix:** `escapeHtml` now replaces `&`, `<`, `>`, `"`, `'`; `u.picture` goes through it. Not covered by the e2e suite (client-side only).
+
+### 2. API routes did not check topic read access
+
+`lib/api.js` `ensureTopic` only checked `topics.exists`.
+
+- `GET /tickets/:tid`: any logged-in user could read the ticket status and timestamps of any topic, including topics in private categories.
+- Staff routes (`notes`, `assignee`, `status`, `convert`, `tickets/bulk`): a staff member, for example a moderator of one category, could read and write notes, assignments and status on topics in categories they cannot read.
+
+**Fix:** `ensureTopic` returns 403 unless `privileges.topics.filterTids('topics:read', [tid], uid)` keeps the tid. `tickets/bulk` reports unreadable tids as `[[error:no-privileges]]`. `filterTids` is used instead of `canRead` because `canRead` goes through `privileges.topics.get`, which fires this plugin's own `filter:topic.thread_tools`. The non-staff "My tickets" list is filtered the same way.
+
+### 3. Notifications ignored read access
+
+Core's `topics.follow` and `notifications.push` do not check privileges (`.dev/nodebb/src/topics/follow.js`, `.dev/nodebb/src/notifications.js`). Assigning a private-category topic to a group sent the title to every member and subscribed them to the topic.
+
+**Fix:** recipients are filtered with `privileges.topics.filterUids('topics:read', ...)` in `lib/assign.js` (group follow and all assignment notifications), `lib/notes.js`, and `lib/automation.js` (status notification, daily digest). Assigning a single user who cannot read the topic is refused with `[[ticketding:error.assignee-cannot-read]]` (added to en-GB and de).
+
+### 4. JSON-LD output (`templates/partials/ticketding/topic-jsonld.tpl`)
+
+- Post content uses Benchpress `{{...}}`, which is raw output (tested: `{{x}}` is not escaped, `{x}` is). This is safe only because core sanitizes post HTML. A local test showed that `sanitize-html` encodes `<` inside attribute values, so `</script>` cannot come through. Same template as upstream nodebb-plugin-question-and-answer.
+- `jsonEscape` in `lib/answer.js` handles `\`, `"`, `\n`, `\t` but not `\r` or other control characters. Title and username are HTML-escaped with `{...}` but not JSON-escaped, so a title containing `\` produces invalid JSON-LD. This affects search engines, not users.
+
+**Fix (open):** build the object in JS and emit it with `JSON.stringify`, replacing `<` with `\u003c`.
+
+### 5. Global moderators group renamed in NodeBB 4.17.0
+
+Core renames `Global Moderators` to `global-moderators` in `src/upgrades/4.17.0/rename_global_moderators.js`. `getAssignableUsers` in `lib/assign.js` read members of `'Global Moderators'`, so on 4.17.0 global moderators were missing from the assign quick-select list. Found while writing the e2e test for finding 2.
+
+**Fix:** uses `groups.GLOBAL_MODERATORS || 'Global Moderators'`, which works on both sides of the rename.
+
+---
+
+## 1. plugin.json ([docs](https://docs.nodebb.org/development/plugins/plugin.json/))
+
+| Requirement | Status | Notes |
+|-------------|--------|-------|
+| **id** | ✅ | `nodebb-plugin-ticketding`, matches the npm name; NodeBB downloads the package with the same name as the id |
+| **url** | ✅ | <https://github.com/cloudron-io/nodebb-plugin-ticketding> |
+| **library** | ✅ | `./library.js` (quickstart omits it and relies on `package.json` `main`; both work) |
+| **hooks** | ✅ | All 17 entries have `hook` and `method`; `priority` omitted (default 10) |
+| **scss** | ✅ | `scss/ticketding.scss` |
+| **scripts** | ✅ | `public/lib/main.js` |
+| **acpScripts** | ⚪ | Not used; ACP code is the `admin/plugins/ticketding` module, loaded only on that page |
+| **modules** | ✅ | `../admin/plugins/ticketding.js`, `../client/tickets.js` (same pattern as quickstart), `ticketding/assign-modal.js` loaded with `app.require('ticketding/assign-modal')` |
+| **templates / languages** | ✅ | `templates`, `languages` |
+| **staticDirs** | ⚪ | None. The statics doc warns that static dirs are public; nothing private is exposed this way |
+| **upgrades** | ⚪ | None; see Database |
+
+**Verdict:** Compliant.
+
+---
+
+## 2. package.json & nbbpm ([plugins](https://docs.nodebb.org/development/plugins/))
+
+| Requirement | Status | Notes |
+|-------------|--------|-------|
+| **name** | ✅ | Prefixed `nodebb-plugin-` (docs: "must be prefixed") |
+| **main** | ✅ | `library.js` |
+| **nbbpm.compatibility** | ✅ | `^4.14.3`; required for the plugin to appear in nbbpm. CI tests v4.14.3 and v4.17.0 (`.github/workflows/test.yml`) |
+| **repository / bugs / keywords / license** | ✅ | Present; `AGPL-3.0-only` with `LICENSE` and `NOTICE` (Q&A code is BSD-2) |
+| **.npmignore** | ✅ | Excludes dev tooling, tests, `.dev/`, `.devcontainer/`; quickstart ships only `node_modules/` and `sftp-config.json` exclusions |
+
+**Verdict:** Compliant.
+
+---
+
+## 3. Library ([plugins](https://docs.nodebb.org/development/plugins/), [quickstart](https://docs.nodebb.org/development/quickstart/))
+
+| Requirement | Status | Notes |
+|-------------|--------|-------|
+| **Hook methods** | ✅ | Every hook in `plugin.json` has a matching export |
+| **Core modules** | ✅ | `nodebb.require('./src/...')`. The plugins doc still shows `require.main.require`; core v4.17.0 defines `nodebb.require` as its replacement (`.dev/nodebb/nodebb-global.js`: "replaces the deprecated `require.main.require`") and the quickstart uses it. First mentioned under v4.13.0 in the core changelog; covered by `^4.14.3` |
+| **Route helpers** | ✅ | `setupAdminPageRoute`, `setupPageRoute`, `setupApiRoute`, as in quickstart |
+| **formatApiResponse** | ✅ | Every API handler responds through `helpers.formatApiResponse`. All thrown errors become 400, including `[[error:no-privileges]]` in the answer routes (403 would be more accurate) |
+| **API paths** | ✅ | Core mounts the `static:api.routes` router at `/api/v3/plugins` (`.dev/nodebb/src/routes/write/index.js:66`). Server `/ticketding/...` and client `api.get('/plugins/ticketding/...')` match |
+| **Error isolation** | ✅ | Action hooks are wrapped in `safe()`; JSON-LD errors are caught and logged |
+| **Cluster safety** | ✅ | Automation runs through `cron.addJob`; import progress and run locks are stored in the database. Expired-lock takeover in `lib/lock.js` is not atomic: two nodes can both take over a lock left by a crashed run. Rare; low impact |
+| **Access control** | ✅ | Read access checked on every per-topic route and notification (findings 2, 3) |
+
+**Verdict:** Compliant.
+
+---
+
+## 4. Client-side ([quickstart](https://docs.nodebb.org/development/quickstart/), [libraries](https://docs.nodebb.org/development/plugins/libraries/), [style guide](https://docs.nodebb.org/development/style-guide/))
+
+| Requirement | Status | Notes |
+|-------------|--------|-------|
+| **Forum script** | ✅ | `main.js` uses `app.require('hooks' / 'alerts' / 'api' / 'translator')` inside an async IIFE, the quickstart pattern |
+| **Page modules** | ✅ | `admin.js` and `tickets.js` export `init()`, loaded by template name as the quickstart doc describes |
+| **Named modules** | ✅ | `ticketding/assign-modal` declared in `modules`, as the libraries doc recommends for files that are `require`d by name |
+| **ES5 note** | ✅ | The style guide note says client code "must stick with ES5 spec to be minified properly". That note is outdated for v4: core minifies with esbuild (`.dev/nodebb/webpack.prod.js:18`), and the quickstart is written in TypeScript and uses ES modules |
+| **XSS** | ✅ | `escapeHtml` escapes quotes and `picture` is escaped (finding 1) |
+
+**Verdict:** Compliant.
+
+---
+
+## 5. Templates
+
+| Requirement | Status | Notes |
+|-------------|--------|-------|
+| **Admin template** | ✅ | `templates/admin/plugins/ticketding.tpl`, rendered as `admin/plugins/ticketding` |
+| **Page template** | ✅ | `templates/tickets.tpl`, with `{{tx(...)}}` for all strings |
+| **Partial** | ⚠️ | `partials/ticketding/topic-jsonld.tpl`, see finding 4 |
+| **Raw output** | ✅ | No `{{...}}` raw output in `tickets.tpl` or the admin template |
+| **ACP header** | ⚪ | Quickstart imports `admin/partials/settings/header.tpl`; this plugin uses its own header with the same `acp-page-container` layout. Works; differs from the template |
+
+**Verdict:** Compliant except the JSON-LD partial.
+
+---
+
+## 6. i18n ([docs](https://docs.nodebb.org/development/i18n/))
+
+| Requirement | Status | Notes |
+|-------------|--------|-------|
+| **Layout** | ✅ | `languages/en-GB/` and `languages/de/`, matching core's structure |
+| **File names** | ✅ | `ticketding.json` (plugin namespace) and `notifications.json`, which the doc says core merges into its own namespace; used for the `notificationType-*` labels core looks up |
+| **Key parity** | ✅ | `en-GB` and `de` have the same keys; all statically and dynamically built keys exist |
+| **Arguments** | ✅ | Server notifications use `translator.compile(key, title)` instead of hand-built strings, as the doc requires |
+| **ACP page** | ⚪ | `ticketding.tpl` and `admin.js` are English only. The quickstart ACP page is English only too |
+
+**Verdict:** Compliant.
+
+---
+
+## 7. Hooks ([docs](https://docs.nodebb.org/development/plugins/hooks/))
+
+The docs require filters to "always `return` the payload" in the same shape. Each filter was checked against where core fires it:
+
+| Hook | Core payload (source) | Status |
+|------|-----------------------|--------|
+| `static:app.load` | `{ router, middleware }` | ✅ |
+| `static:api.routes` | `{ router, middleware, helpers }` (`routes/write/index.js`) | ✅ |
+| `filter:admin.header.build` | header object (`middleware/render.js`) | ✅ returns `header` |
+| `filter:navigation.available` | array (`navigation/admin.js`) | ✅ returns a new array of the same shape |
+| `filter:topics.get` | `{ topics, uid }` (`topics/index.js:162`) | ✅ |
+| `filter:topic.build` | `{ req, res, templateData }` (`middleware/render.js:52`) | ✅ Uses only the topic `templateData` |
+| `filter:topic.getPosts` | `{ topic, uid, posts }` (`topics/posts.js:71`) | ✅ every branch of `injectAnswer` returns `hookData` |
+| `filter:topic.thread_tools` | `{ topic, uid, tools }`, fired in three places | ✅ In `privileges/topics.js:32` the topic has no `isTicket` field; there core only counts the tools, so the wrong label has no effect |
+| `filter:post.tools` | `{ pid, post, uid, tools }` (`socket.io/posts/tools.js`) | ✅ |
+| `filter:post.getPostSummaryByPids` | `{ posts, uid }` (`posts/summary.js`) | ✅ |
+| `filter:topicEvents.init` | `{ types }` (`topics/events.js:96`) | ✅ |
+| `filter:user.notificationTypes` | `{ types, privilegedTypes }` | ✅ |
+| `filter:rewards.conditions` | array (`rewards/admin.js`) | ✅ |
+| `action:topic.save` | `{ topic, data }` | ✅ |
+| `action:topic.reply` | `{ post, data }` | ✅ |
+| `action:topic.move` | clone of data plus `fromCid`, `toCid`, `tid` (`topics/tools.js`) | ✅ |
+| `action:topics.purge` | `{ topics, uid }` | ✅ Uses the new hook; `action:topic.purge` is deprecated since v4.9.0 (`plugins/hooks.js`) |
+
+The hooks doc warns that `filter:<template>.build` may fire outside that page. `onTopicBuild` reads only `templateData` fields that core sets for the topic template.
+
+**Verdict:** Compliant.
+
+---
+
+## 8. Widgets ([docs](https://docs.nodebb.org/development/widgets/))
+
+⚪ Not applicable. No widget is registered; staff UI uses `filter:topic.thread_tools` and `filter:post.tools`.
+
+---
+
+## 9. Static directories & security ([statics](https://docs.nodebb.org/development/plugins/statics/))
+
+- No `staticDirs`.
+- All API routes require login; staff and admin routes have their own guards; `/tickets` filters by read access.
+- Bulk endpoint caps input at 100 tids.
+- Per-topic API routes and notifications check read access (findings 2, 3).
+
+**Verdict:** Compliant (findings 1 to 3 fixed).
+
+---
+
+## 10. Database
+
+- NodeBB `database` API only; keys in `lib/keys.js` under the `ticketding:` prefix, plus `ticket*` fields on topic hashes.
+- `lib/migrate.js` is an admin-started import from nodebb-plugin-question-and-answer and nodebb-plugin-internalnotes. It leaves the old keys in place and can be run again. It is not a schema upgrade, so `upgrades` is not needed yet.
+
+**Verdict:** Compliant.
+
+---
+
+## 11. Style guide, lint & tests ([style guide](https://docs.nodebb.org/development/style-guide/))
+
+- The style guide says third-party plugins are "free to disregard" the Airbnb style guide but are encouraged to follow it.
+- `npm run lint` passes. The config is a minimal custom one with almost no style rules. The quickstart uses `eslint-config-nodebb` (server) and `eslint-config-nodebb/public` (client), which apply core's rules.
+- `npm test` passes: 4 unit tests, all for `lib/status-machine.js`. CI also runs an e2e flow against NodeBB v4.14.3 and v4.17.0. The e2e flow covers read access on the API, bulk actions and assignments.
+
+**Verdict:** Compliant. Recommended: switch to `eslint-config-nodebb`.
+
+---
+
+## Summary
+
+| Area | Result |
+|------|--------|
+| plugin.json | ✅ Compliant |
+| package.json / nbbpm | ✅ Compliant |
+| library.js | ✅ Read-access checks added (findings 2, 3 fixed) |
+| Client | ✅ Escaping fixed (finding 1) |
+| Templates | ⚠️ JSON-LD escaping (finding 4) |
+| i18n | ✅ Compliant |
+| Hooks | ✅ Compliant |
+| Widgets | ⚪ Not applicable |
+| Security | ✅ Findings 1 to 3 fixed; e2e checks added |
+| Database | ✅ Compliant |
+| Style / lint / tests | ✅ Compliant; `eslint-config-nodebb` recommended |
