@@ -151,5 +151,6 @@
 	"notif.digest": "%1 tickets assigned to you need attention",
 
 	"error.not-a-ticket": "This topic is not a ticket.",
-	"error.main-post-answer": "The first post cannot be the answer."
+	"error.main-post-answer": "The first post cannot be the answer.",
+	"error.assignee-cannot-read": "This user cannot read the topic."
 }

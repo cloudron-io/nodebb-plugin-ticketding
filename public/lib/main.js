@@ -22,9 +22,9 @@
 	const tr = key => translator.translate(`[[ticketding:${key}]]`);
 
 	function escapeHtml(str) {
-		const div = document.createElement('div');
-		div.textContent = str == null ? '' : String(str);
-		return div.innerHTML;
+		return String(str == null ? '' : str)
+			.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+			.replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 	}
 
 	function data() {
@@ -49,7 +49,7 @@
 			return `<i class="fa fa-users"></i> ${escapeHtml(assignee.group.name)}`;
 		}
 		const u = assignee.user;
-		const pic = u.picture ? `<img src="${u.picture}" alt="" class="rounded-circle ticketding-avatar">` : '<i class="fa fa-user"></i>';
+		const pic = u.picture ? `<img src="${escapeHtml(u.picture)}" alt="" class="rounded-circle ticketding-avatar">` : '<i class="fa fa-user"></i>';
 		return `${pic} ${escapeHtml(u.username)}`;
 	}
 

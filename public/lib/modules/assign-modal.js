@@ -5,9 +5,9 @@ import * as alerts from 'alerts';
 import * as translator from 'translator';
 
 function escapeHtml(str) {
-	const div = document.createElement('div');
-	div.textContent = str == null ? '' : String(str);
-	return div.innerHTML;
+	return String(str == null ? '' : str)
+		.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+		.replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 }
 
 async function tr(keys) {
@@ -144,7 +144,7 @@ export async function open({ apply, onDone }) {
 			// user.picture is already escaped by core (4.12+); escaping again breaks the URL
 			quick.innerHTML = users.map(u => `
 				<button type="button" class="btn btn-link p-0 ticketding-quick-user" data-uid="${parseInt(u.uid, 10)}" title="${escapeHtml(u.username)}" aria-label="${escapeHtml(u.username)}">
-					${u.picture ? `<img src="${u.picture}" alt="" class="rounded-circle">` : `<span class="rounded-circle d-inline-flex align-items-center justify-content-center text-white" style="background:${escapeHtml(u['icon:bgColor'])}">${escapeHtml(u['icon:text'])}</span>`}
+					${u.picture ? `<img src="${escapeHtml(u.picture)}" alt="" class="rounded-circle">` : `<span class="rounded-circle d-inline-flex align-items-center justify-content-center text-white" style="background:${escapeHtml(u['icon:bgColor'])}">${escapeHtml(u['icon:text'])}</span>`}
 				</button>`).join('');
 			quick.querySelectorAll('[data-uid]').forEach((btn) => {
 				btn.addEventListener('click', () => select('user', btn.getAttribute('data-uid'), btn.getAttribute('title')));

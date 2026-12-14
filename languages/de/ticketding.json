@@ -137,5 +137,6 @@
 	"notif.closed": "Dein Ticket wurde ohne Antwort geschlossen: %1",
 	"notif.digest": "%1 dir zugewiesene Tickets brauchen Aufmerksamkeit",
 	"error.not-a-ticket": "Dieses Thema ist kein Ticket.",
-	"error.main-post-answer": "Der erste Beitrag kann nicht die Antwort sein."
+	"error.main-post-answer": "Der erste Beitrag kann nicht die Antwort sein.",
+	"error.assignee-cannot-read": "Dieser Benutzer kann das Thema nicht lesen."
 }

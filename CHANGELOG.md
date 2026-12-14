@@ -16,3 +16,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Cluster support: automation runs take a lock in the database, so the hourly job and the ACP button never post the stale reply twice.
 - ACP import of Q&A questions from every category and of internal notes/open assignments; imports run in the background and show their progress.
 - English and German translations.
+
+### Security
+
+- Plugin API routes check that the caller can read the topic. Bulk actions report unreadable topics as failed.
+- Assigning a topic to a user who cannot read it is refused. Group assignments, note notifications, the daily digest and status notifications go only to users who can read the topic.
+- Client HTML escapes quotes, and assignee avatar URLs are escaped.
+
+### Fixed
+
+- Global moderators missing from the assignable users list on NodeBB 4.17.0, which renamed the group to `global-moderators`.
