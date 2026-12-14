@@ -22,6 +22,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Plugin API routes check that the caller can read the topic. Bulk actions report unreadable topics as failed.
 - Assigning a topic to a user who cannot read it is refused. Group assignments, note notifications, the daily digest and status notifications go only to users who can read the topic.
 - Client HTML escapes quotes, and assignee avatar URLs are escaped.
+- Topics cannot be assigned to groups that contain every user (`registered-users` and similar), privilege groups or hidden groups.
 
 ### Fixed
 

@@ -9,6 +9,7 @@ This document audits **nodebb-plugin-ticketding** against [NodeBB upstream docum
 - Every hook payload was checked against the place where core fires it, in the NodeBB checkout at `.dev/nodebb` (v4.17.0, from its `package.json`).
 - Every file in `library.js`, `lib/`, `public/lib/` and `templates/` was read.
 - `npm run lint` and `npm test` were run.
+- Second pass on 2026-12-14 on master at `f2d326c`, after PR #4 merged: the API routes, every `filterTids`/`filterUids` call and all client HTML sinks were checked again, and the remaining `lib/` behaviour was reviewed for issues the first pass did not cover (findings 6 to 10).
 
 Where the docs and current core disagree, core v4.17.0 is taken as the reference and the difference is noted.
 
@@ -16,7 +17,7 @@ Where the docs and current core disagree, core v4.17.0 is taken as the reference
 
 ## Findings
 
-Findings 1 to 3 and 5 are fixed on branch `fix/read-access-and-xss`. The e2e suite (`test/e2e/flow.mjs`) has a check for each; all of those checks fail on the previous code and pass with the fix (run against NodeBB v4.17.0 with Redis).
+Findings 1 to 3 and 5 were fixed in [PR #4](https://github.com/cloudron-io/nodebb-plugin-ticketding/pull/4) (merged as `f2d326c`). The e2e suite (`test/e2e/flow.mjs`) has a check for each. Those checks fail on the code before PR #4, and pass in CI on NodeBB v4.14.3, v4.17.0 and the two-instance cluster setup.
 
 | # | Severity | Finding | Status |
 |---|----------|---------|--------|
@@ -25,6 +26,11 @@ Findings 1 to 3 and 5 are fixed on branch `fix/read-access-and-xss`. The e2e sui
 | 3 | Medium | Assignment, note, digest and status notifications ignored read access, so they could expose topic titles | Fixed |
 | 4 | Low | JSON-LD can be invalid JSON for some titles and post contents | Open |
 | 5 | Medium | Global moderators missing from the assignable users list on NodeBB 4.17.0 | Fixed |
+| 6 | Medium | Staff could assign a topic to system groups such as `registered-users` through the API | Fixed |
+| 7 | Low | Answer routes return 400 instead of 403 when the caller may not accept an answer | Open |
+| 8 | Low | The staff dashboard loads every ticket on each request | Open |
+| 9 | Low | Expired-lock takeover is not atomic | Open |
+| 10 | Info | Any staff member can delete any note; note content has no length limit | Open |
 
 ### 1. Client HTML escaping
 
@@ -62,6 +68,31 @@ Core's `topics.follow` and `notifications.push` do not check privileges (`.dev/n
 Core renames `Global Moderators` to `global-moderators` in `src/upgrades/4.17.0/rename_global_moderators.js`. `getAssignableUsers` in `lib/assign.js` read members of `'Global Moderators'`, so on 4.17.0 global moderators were missing from the assign quick-select list. Found while writing the e2e test for finding 2.
 
 **Fix:** uses `groups.GLOBAL_MODERATORS || 'Global Moderators'`, which works on both sides of the rename.
+
+### 6. Assigning system groups
+
+`assignGroup` in `lib/assign.js` accepts any name for which `groups.exists` is true. The assign modal searches with `filterHidden: true` and drops privilege groups, so system groups (`registered-users`, `verified-users`, `administrators`, ... from `Groups.systemGroups` in `.dev/nodebb/src/groups/index.js`, all created `hidden: 1` in `src/install.js`) never show there. The API and `tickets/bulk` do not apply the same rule.
+
+A staff member who calls `PUT /api/v3/plugins/ticketding/topics/:tid/assignee` with `{ "type": "group", "id": "registered-users" }`, or the bulk endpoint with that value, subscribes every registered user who can read the topic and sends each of them a notification. The subscription stays, so they also get notified of every later reply. Since PR #4 only users who can read the topic are reached, but on a public topic that is everyone.
+
+**Fix:** `assignGroup` refuses `registered-users`, `verified-users`, `unverified-users`, `banned-users`, the ephemeral groups (`guests`, `spiders`, `fediverse`), privilege groups and hidden groups with `[[ticketding:error.group-not-assignable]]`. That matches what the assign modal's search offers. `administrators` and `global-moderators` stay assignable unless hidden. e2e checks cover the API and bulk paths; on the previous code they fail and the follower count of the topic grew from 3 to 4.
+
+### 7. 400 instead of 403 in the answer routes
+
+`PUT` and `DELETE /tickets/:tid/answer` throw `[[error:no-privileges]]`, which the `reply` wrapper in `lib/api.js` turns into 400. The request is still refused; only the status code is wrong.
+
+### 8. Dashboard cost grows with every ticket ever created
+
+`staffView` in `lib/dashboard.js` reads all six status sets, including `solved` and `closed`, loads topic fields for every entry and runs `filterTids` on all of them, then filters and paginates in memory. Fine for hundreds or a few thousand tickets; each staff dashboard load gets slower as closed tickets pile up. Not measured.
+
+### 9. Lock takeover
+
+`acquire` in `lib/lock.js` takes over an expired lock with a plain `setObject`. Two nodes that both see the same expired lock can both take it. This needs a crashed run (lock left behind for 15 minutes for automation, 2 for imports) and two nodes starting a run in the same moment. The worst case is a duplicated stale reply. Low.
+
+### 10. Notes
+
+- `DELETE /topics/:tid/notes/:noteId` lets any staff member delete any note, not only their own. This matches nodebb-plugin-internalnotes; listed so it is a conscious choice.
+- `POST /topics/:tid/notes` has no length limit on `content`. Staff only.
 
 ---
 
@@ -110,9 +141,9 @@ Core renames `Global Moderators` to `global-moderators` in `src/upgrades/4.17.0/
 | **API paths** | ✅ | Core mounts the `static:api.routes` router at `/api/v3/plugins` (`.dev/nodebb/src/routes/write/index.js:66`). Server `/ticketding/...` and client `api.get('/plugins/ticketding/...')` match |
 | **Error isolation** | ✅ | Action hooks are wrapped in `safe()`; JSON-LD errors are caught and logged |
 | **Cluster safety** | ✅ | Automation runs through `cron.addJob`; import progress and run locks are stored in the database. Expired-lock takeover in `lib/lock.js` is not atomic: two nodes can both take over a lock left by a crashed run. Rare; low impact |
-| **Access control** | ✅ | Read access checked on every per-topic route and notification (findings 2, 3) |
+| **Access control** | ✅ | Read access checked on every per-topic route and notification (findings 2, 3); system groups cannot be assigned (finding 6) |
 
-**Verdict:** Compliant.
+**Verdict:** Compliant; low findings 7 to 10 open.
 
 ---
 
@@ -200,8 +231,9 @@ The hooks doc warns that `filter:<template>.build` may fire outside that page. `
 - All API routes require login; staff and admin routes have their own guards; `/tickets` filters by read access.
 - Bulk endpoint caps input at 100 tids.
 - Per-topic API routes and notifications check read access (findings 2, 3).
+- System, privilege and hidden groups cannot be assigned (finding 6).
 
-**Verdict:** Compliant (findings 1 to 3 fixed).
+**Verdict:** Compliant.
 
 ---
 
@@ -230,12 +262,12 @@ The hooks doc warns that `filter:<template>.build` may fire outside that page. `
 |------|--------|
 | plugin.json | ✅ Compliant |
 | package.json / nbbpm | ✅ Compliant |
-| library.js | ✅ Read-access checks added (findings 2, 3 fixed) |
+| library.js | ✅ Findings 2, 3, 5, 6 fixed; low findings 7 to 10 open |
 | Client | ✅ Escaping fixed (finding 1) |
 | Templates | ⚠️ JSON-LD escaping (finding 4) |
 | i18n | ✅ Compliant |
 | Hooks | ✅ Compliant |
 | Widgets | ⚪ Not applicable |
-| Security | ✅ Findings 1 to 3 fixed; e2e checks added |
+| Security | ✅ Findings 1 to 3 and 6 fixed, with e2e checks |
 | Database | ✅ Compliant |
 | Style / lint / tests | ✅ Compliant; `eslint-config-nodebb` recommended |
