@@ -12,10 +12,12 @@ test('reply transitions', () => {
 		['open', 'staff', false, true, 'waiting'],
 		['stale', 'staff', false, true, 'waiting'],
 		['waiting', 'staff', false, true, null],
+		['inprogress', 'staff', false, true, null],
 		['solved', 'staff', false, true, null],
 		['closed', 'staff', false, true, null],
 		['new', 'op', false, true, null],
 		['open', 'op', false, true, null],
+		['inprogress', 'op', false, true, null],
 		['waiting', 'op', false, true, 'open'],
 		['stale', 'op', false, true, 'open'],
 		['solved', 'op', false, true, 'open'],
@@ -38,6 +40,7 @@ test('timer transitions', () => {
 	assert.strictEqual(sm.onTimer({ ...opts, status: 'stale', since: now - (14 * sm.DAY) }), 'closed');
 	assert.strictEqual(sm.onTimer({ ...opts, status: 'stale', since: now - (13 * sm.DAY) }), null);
 	assert.strictEqual(sm.onTimer({ ...opts, status: 'open', since: 0 }), null);
+	assert.strictEqual(sm.onTimer({ ...opts, status: 'inprogress', since: 0 }), null);
 	assert.strictEqual(sm.onTimer({ ...opts, status: 'new', since: 0 }), null);
 	assert.strictEqual(sm.onTimer({ ...opts, status: 'solved', since: 0 }), null);
 	assert.strictEqual(sm.onTimer({ now, status: 'waiting', since: 0, staleAfterDays: 0, closeAfterDays: 14 }), null);

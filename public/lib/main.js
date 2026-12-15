@@ -6,10 +6,11 @@
 	const api = await app.require('api');
 	const translator = await app.require('translator');
 
-	const STATUSES = ['new', 'open', 'waiting', 'stale', 'solved', 'closed'];
+	const STATUSES = ['new', 'open', 'inprogress', 'waiting', 'stale', 'solved', 'closed'];
 	const ICONS = {
 		new: 'fa-inbox',
 		open: 'fa-circle-exclamation',
+		inprogress: 'fa-screwdriver-wrench',
 		waiting: 'fa-hourglass-half',
 		stale: 'fa-clock',
 		solved: 'fa-check',
