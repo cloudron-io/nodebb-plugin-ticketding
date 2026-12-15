@@ -8,7 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
-- Ticket categories, status lifecycle (New, Open, Waiting for feedback, Stale, Solved, Closed) with automatic changes on replies and an hourly stale/close job.
+- Ticket categories, status lifecycle (New, Open, In progress, Waiting for feedback, Stale, Solved, Closed) with automatic changes on replies and an hourly stale/close job.
 - Accepted answers with best-answer display and QAPage JSON-LD, ported from nodebb-plugin-question-and-answer.
 - Internal notes and user/group assignment on any topic, ported from nodebb-plugin-internalnotes. Assigned topics that are not tickets show in Mine and My groups; `/assigned` redirects there.
 - `/tickets` dashboard with queues, filters, search and bulk actions; "My tickets" view for regular users.

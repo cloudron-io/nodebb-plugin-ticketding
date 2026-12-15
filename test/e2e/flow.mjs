@@ -79,6 +79,15 @@ await mara.api('POST', `/topics/${t.tid}`, { content: 'Tried it, still failing.'
 check('author reply -> open', await settled(t.tid, 'open'), 'open');
 await alex.api('POST', `/topics/${t.tid}`, { content: 'Can you post the full log?' });
 check('staff reply again -> waiting', await settled(t.tid, 'waiting'), 'waiting');
+await alex.api('PUT', `/plugins/ticketding/tickets/${t.tid}/status`, { status: 'inprogress' });
+check('staff sets in progress', await status(t.tid), 'inprogress');
+await alex.api('POST', `/topics/${t.tid}`, { content: 'Looking into the signing code now.' });
+await mara.api('POST', `/topics/${t.tid}`, { content: 'Thanks, here is the log.' });
+check('replies keep in progress', await status(t.tid), 'inprogress');
+const progressView = await alex.api('GET', '/plugins/ticketding/tickets?status=inprogress');
+check('in progress filter lists the ticket', progressView.tickets.some(x => x.tid === t.tid), true);
+await alex.api('POST', `/topics/${t.tid}`, { content: 'Can you post the full log?' });
+await alex.api('PUT', `/plugins/ticketding/tickets/${t.tid}/status`, { status: 'waiting' });
 
 // Answer
 let denied = false;

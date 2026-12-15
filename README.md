@@ -9,10 +9,11 @@ Ticketding replaces [nodebb-plugin-question-and-answer](https://github.com/NodeB
 ## Features
 
 - **Ticket categories**: only topics in the selected categories are tickets. Moving a topic in or out converts it.
-- **Statuses**: New, Open, Waiting for feedback, Stale, Solved, Closed. Everyone sees the status; guests only if enabled.
+- **Statuses**: New, Open, In progress, Waiting for feedback, Stale, Solved, Closed. Everyone sees the status; guests only if enabled.
 - **Automatic status changes**:
   - a staff reply sets New, Open or Stale to *Waiting for feedback*
   - an author reply sets Waiting or Stale to *Open*, and reopens Solved or Closed tickets if the topic is not locked
+  - *In progress* is set by staff to show someone is working on the ticket; replies do not change it
   - Waiting tickets become *Stale* after 7 days, Stale tickets are *Closed* after 14 more days (both configurable, optional reply posted when a ticket turns stale, optional lock on close)
 - **Accepted answer**: the topic author or staff accept a reply as the answer. The ticket is solved, the answer is shown under the first post and the page gets QAPage structured data.
 - **Internal notes**: staff-only notes on any topic, ticket or not, with notifications to staff watching the topic.
