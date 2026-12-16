@@ -263,14 +263,13 @@
 		if (!postData || postData.action !== 'posts.reply' || String(postData.tid) !== String(data().tid) || !isStaffOnTicket()) {
 			return;
 		}
-		const group = container.querySelector('.formatting-bar .formatting-group');
-		if (!group) {
+		const actions = container.querySelector('.title-container .action-bar');
+		if (!actions) {
 			return;
 		}
 		const row = await editorControls();
 		row.classList.add('flex-shrink-0');
-		group.parentNode.classList.add('flex-wrap');
-		group.after(row);
+		actions.before(row);
 	});
 
 	hooks.on('filter:composer.submit', (hookData) => {
