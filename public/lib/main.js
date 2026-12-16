@@ -371,11 +371,31 @@
 		return notesPanel;
 	}
 
+	async function updateNoteCount(tid, count) {
+		const d = data();
+		if (String(d.tid) !== String(tid)) {
+			return;
+		}
+		d.ticketdingStaff = d.ticketdingStaff || {};
+		if (d.ticketdingStaff.noteCount === count) {
+			return;
+		}
+		d.ticketdingStaff.noteCount = count;
+		if (!document.querySelector('.ticketding-bar')) {
+			await renderTicketBar();
+		}
+		const label = escapeHtml(await translator.translate(`[[ticketding:bar.notes, ${count}]]`));
+		document.querySelectorAll('.ticketding-open-notes').forEach((btn) => {
+			btn.innerHTML = `<i class="fa fa-note-sticky text-warning"></i> ${label}`;
+		});
+	}
+
 	async function loadNotes() {
 		const tid = data().tid;
 		const list = notesPanel.querySelector('.ticketding-notes-list');
 		try {
 			const { notes } = await api.get(`/plugins/ticketding/topics/${tid}/notes`, {});
+			await updateNoteCount(tid, notes.length);
 			if (!notes.length) {
 				list.innerHTML = `<p class="text-secondary p-3 mb-0">${escapeHtml(await tr('notes.empty'))}</p>`;
 				return;
