@@ -388,7 +388,7 @@
 						<span class="timeago text-secondary" title="${escapeHtml(note.timestampISO)}"></span>
 						<button type="button" class="btn btn-link btn-sm text-danger p-0 ms-auto ticketding-note-delete" title="${escapeHtml(del)}" aria-label="${escapeHtml(del)}"><i class="fa fa-trash"></i></button>
 					</div>
-					<div class="ticketding-note-content">${escapeHtml(note.content)}</div>
+					<div class="ticketding-note-content content">${note.contentHtml}</div>
 				</div>`).join('');
 			timeago(list);
 			list.querySelectorAll('.ticketding-note-delete').forEach((btn) => {

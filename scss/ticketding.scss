@@ -135,9 +135,12 @@
 	}
 
 	.ticketding-note-content {
-		white-space: pre-wrap;
-		word-wrap: break-word;
+		overflow-wrap: anywhere;
 		font-size: 0.9rem;
+
+		> :last-child { margin-bottom: 0; }
+		img { max-width: 100%; height: auto; }
+		pre { white-space: pre-wrap; }
 	}
 
 	.ticketding-notes-form {
