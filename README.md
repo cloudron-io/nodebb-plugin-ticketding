@@ -15,6 +15,7 @@ Ticketding replaces [nodebb-plugin-question-and-answer](https://github.com/NodeB
   - an author reply sets Waiting or Stale to *Open*, and reopens Solved or Closed tickets if the topic is not locked
   - *In progress* is set by staff to show someone is working on the ticket; replies do not change it
   - Waiting tickets become *Stale* after 7 days, Stale tickets are *Closed* after 14 more days (both configurable, optional reply posted when a ticket turns stale, optional lock on close)
+- **Ticket controls in the reply editor**: staff pick the status the ticket gets with their reply, and open the assignee and internal notes from the quick reply and the composer. *Status: automatic* keeps the automatic change.
 - **Accepted answer**: the topic author or staff accept a reply as the answer. The ticket is solved, the answer is shown under the first post and the page gets QAPage structured data.
 - **Internal notes**: staff-only notes on any topic, ticket or not, with notifications to staff watching the topic.
 - **Assignment**: assign any topic, ticket or not, to a user or a group. Assignees follow the topic and get a notification. On a topic that is not a ticket, staff see a bar with the assignee and notes; nothing changes for other users.

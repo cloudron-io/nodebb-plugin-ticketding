@@ -16,6 +16,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Cluster support: automation runs take a lock in the database, so the hourly job and the ACP button never post the stale reply twice.
 - ACP import of Q&A questions from every category and of internal notes/open assignments; imports run in the background and show their progress.
 - English and German translations.
+- Staff ticket controls in the quick reply and the reply composer: a status picked there is applied with the reply instead of the automatic change; assignee and internal notes buttons as in the ticket bar.
 
 ### Security
 

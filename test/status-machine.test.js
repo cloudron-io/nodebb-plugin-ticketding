@@ -32,6 +32,16 @@ test('reply transitions', () => {
 	}
 });
 
+test('reply override from the reply editor', () => {
+	assert.strictEqual(sm.onReply({ status: 'open', role: 'staff', override: 'solved' }), 'solved');
+	assert.strictEqual(sm.onReply({ status: 'open', role: 'staff', override: 'open' }), null);
+	assert.strictEqual(sm.onReply({ status: 'new', role: 'staff', override: 'inprogress' }), 'inprogress');
+	assert.strictEqual(sm.onReply({ status: 'open', role: 'staff', override: 'bogus' }), 'waiting');
+	assert.strictEqual(sm.onReply({ status: 'open', role: 'staff', override: '' }), 'waiting');
+	assert.strictEqual(sm.onReply({ status: 'waiting', role: 'op', override: 'closed' }), 'open');
+	assert.strictEqual(sm.onReply({ status: 'new', role: 'other', override: 'closed' }), null);
+});
+
 test('timer transitions', () => {
 	const now = 100 * sm.DAY;
 	const opts = { now, staleAfterDays: 7, closeAfterDays: 14 };
