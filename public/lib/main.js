@@ -161,6 +161,134 @@
 		});
 	}
 
+	// --- Ticket controls in the quick reply and the reply composer ---
+
+	function isStaffOnTicket() {
+		const d = data();
+		return !!(isTopicPage() && d.ticketding && d.ticketdingIsStaff);
+	}
+
+	async function editorControls() {
+		const d = data();
+		const [auto, label] = await Promise.all([tr('composer.status-auto'), tr('composer.status-label')]);
+		const options = (await Promise.all(STATUSES.map(async (s) => {
+			const name = await (s === d.ticketding.status ? translator.translate(`[[ticketding:composer.status-current, [[ticketding:status.${s}]]]]`) : tr(`status.${s}`));
+			return `<option value="${s}">${escapeHtml(name)}</option>`;
+		}))).join('');
+		const row = document.createElement('div');
+		row.className = 'ticketding-editor-controls d-flex align-items-center gap-2';
+		row.innerHTML = `
+			<span class="text-uppercase fw-bold small ticketding-staff-label">${escapeHtml(await tr('bar.staff'))}</span>
+			<select class="form-select form-select-sm ticketding-reply-status" aria-label="${escapeHtml(label)}" title="${escapeHtml(label)}">
+				<option value="">${escapeHtml(auto)}</option>${options}
+			</select>
+			${await staffButtons(d.ticketdingStaff || {})}`;
+		return row;
+	}
+
+	function statusApplied(status) {
+		const ticket = data().ticketding;
+		if (!status || !ticket || !isTopicPage()) {
+			return;
+		}
+		ticket.status = status;
+		ticket.statusAt = Date.now();
+		ticket.statusAtISO = new Date().toISOString();
+		renderTicketBar();
+		renderQuickReplyControls();
+	}
+
+	let quickReplyStatus = null;
+	let quickReplySent = null;
+
+	async function renderQuickReplyControls() {
+		document.querySelectorAll('[component="topic/quickreply/container"] .ticketding-editor-controls').forEach(el => el.remove());
+		if (!isStaffOnTicket()) {
+			return;
+		}
+		const target = document.querySelector('[component="topic/quickreply/container"] .justify-content-end');
+		if (!target) {
+			return;
+		}
+		const row = await editorControls();
+		row.classList.add('me-auto');
+		target.querySelectorAll('.ticketding-editor-controls').forEach(el => el.remove());
+		target.classList.add('flex-wrap');
+		target.prepend(row);
+	}
+
+	// Core quick reply has no payload filter: remember the pick on click, add it in filter:api.options
+	document.addEventListener('click', (e) => {
+		if (!e.target.closest('[component="topic/quickreply/button"]')) {
+			return;
+		}
+		const select = document.querySelector('[component="topic/quickreply/container"] .ticketding-reply-status');
+		quickReplyStatus = select && select.value ? { tid: String(data().tid), status: select.value, at: Date.now() } : null;
+		quickReplySent = null;
+	}, true);
+
+	hooks.on('filter:api.options', (hookData) => {
+		const pending = quickReplyStatus;
+		const { options } = hookData;
+		if (!pending || Date.now() - pending.at > 5000 || options.method !== 'POST' || typeof options.data !== 'string') {
+			return hookData;
+		}
+		let body;
+		try {
+			body = JSON.parse(options.data);
+		} catch (_err) {
+			return hookData;
+		}
+		if (!body || String(body.tid) !== pending.tid || !('content' in body) || body.pid || body.ticketdingStatus) {
+			return hookData;
+		}
+		quickReplyStatus = null;
+		body.ticketdingStatus = pending.status;
+		options.data = JSON.stringify(body);
+		quickReplySent = pending.status;
+		return hookData;
+	});
+
+	hooks.on('action:quickreply.success', () => {
+		const status = quickReplySent;
+		quickReplySent = null;
+		statusApplied(status);
+	});
+
+	hooks.on('action:composer.enhanced', async ({ postContainer, postData }) => {
+		const container = postContainer && postContainer.get ? postContainer.get(0) : postContainer;
+		if (!container || container.querySelector('.ticketding-editor-controls')) {
+			return;
+		}
+		if (!postData || postData.action !== 'posts.reply' || String(postData.tid) !== String(data().tid) || !isStaffOnTicket()) {
+			return;
+		}
+		const group = container.querySelector('.formatting-bar .formatting-group');
+		if (!group) {
+			return;
+		}
+		const row = await editorControls();
+		row.classList.add('flex-shrink-0');
+		group.parentNode.classList.add('flex-wrap');
+		group.after(row);
+	});
+
+	hooks.on('filter:composer.submit', (hookData) => {
+		const { composerEl, action, composerData } = hookData;
+		const el = composerEl && composerEl.get ? composerEl.get(0) : composerEl;
+		const select = el && el.querySelector('.ticketding-reply-status');
+		if (action === 'posts.reply' && select && select.value) {
+			composerData.ticketdingStatus = select.value;
+		}
+		return hookData;
+	});
+
+	hooks.on('action:composer.posts.reply', ({ composerData }) => {
+		if (composerData && composerData.ticketdingStatus && String(composerData.tid) === String(data().tid)) {
+			statusApplied(composerData.ticketdingStatus);
+		}
+	});
+
 	// --- Accepted answer highlight ---
 
 	async function markAnswer() {
@@ -358,6 +486,7 @@
 			notesPanel.classList.add('hidden');
 		}
 		renderTicketBar();
+		renderQuickReplyControls();
 		markAnswer();
 		renderListBadges();
 	});

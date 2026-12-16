@@ -39,6 +39,8 @@ Prefix `/api/v3/plugins/ticketding`. "Staff" per ACP settings.
 | POST | `/automation/run` | admin |
 | GET | `/import` (progress and last result); POST `/import/qanda`, `/import/internalnotes` (starts in the background, returns `started` or `busy`) | admin |
 
+A reply (`POST /api/v3/topics/:tid`) may carry `ticketdingStatus`. From staff it sets that status instead of the automatic one; from anyone else it is ignored. The quick reply adds it through the client `filter:api.options` hook, the composer through `filter:composer.submit`.
+
 ## Hooks fired
 
 `action:ticketding.opened`, `action:ticketding.unticket`, `action:ticketding.status` (`{ tid, from, to, uid, auto }`), `action:ticketding.assign`, `action:ticketding.answer`.

@@ -79,6 +79,12 @@ await mara.api('POST', `/topics/${t.tid}`, { content: 'Tried it, still failing.'
 check('author reply -> open', await settled(t.tid, 'open'), 'open');
 await alex.api('POST', `/topics/${t.tid}`, { content: 'Can you post the full log?' });
 check('staff reply again -> waiting', await settled(t.tid, 'waiting'), 'waiting');
+await mara.api('POST', `/topics/${t.tid}`, { content: 'Log attached below.', ticketdingStatus: 'closed' });
+check('author reply ignores ticketdingStatus -> open', await settled(t.tid, 'open'), 'open');
+await tobi.api('POST', `/topics/${t.tid}`, { content: 'Same log here.', ticketdingStatus: 'closed' });
+check('other user reply ignores ticketdingStatus', await settled(t.tid, 'closed'), 'open');
+await alex.api('POST', `/topics/${t.tid}`, { content: 'Reproduced, working on it.', ticketdingStatus: 'inprogress' });
+check('staff reply with ticketdingStatus replaces the automatic step', await settled(t.tid, 'inprogress'), 'inprogress');
 await alex.api('PUT', `/plugins/ticketding/tickets/${t.tid}/status`, { status: 'inprogress' });
 check('staff sets in progress', await status(t.tid), 'inprogress');
 await alex.api('POST', `/topics/${t.tid}`, { content: 'Looking into the signing code now.' });

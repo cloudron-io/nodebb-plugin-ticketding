@@ -76,6 +76,9 @@
 	"bar.accepted-answer": "Accepted answer",
 	"bar.jump-to-answer": "Jump to post",
 	"bar.not-assigned": "Unassigned",
+	"composer.status-label": "Status after this reply",
+	"composer.status-auto": "Status: automatic",
+	"composer.status-current": "%1 (current)",
 
 	"tool.notes": "Internal notes",
 	"tool.assign": "Assign ticket",
