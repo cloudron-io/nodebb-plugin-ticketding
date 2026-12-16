@@ -18,10 +18,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - English and German translations.
 - Staff ticket controls in the quick reply and the reply composer: a status picked there is applied with the reply instead of the automatic change; assignee and internal notes buttons as in the ticket bar.
 
-### Fixed
-
-- Internal notes render Markdown and clickable links like post content, through the same parse and sanitize pipeline.
-
 ### Security
 
 - Plugin API routes check that the caller can read the topic. Bulk actions report unreadable topics as failed.
@@ -40,4 +36,5 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- Internal notes render Markdown and clickable links like post content, through the same parse and sanitize pipeline.
 - Global moderators missing from the assignable users list on NodeBB 4.17.0, which renamed the group to `global-moderators`.
