@@ -122,6 +122,11 @@ await alex.api('PUT', `/plugins/ticketding/topics/${t.tid}/assignee`, { type: 'g
 check('assigned to group', (await alex.api('GET', `/plugins/ticketding/topics/${t.tid}/assignee`)).assignee.name, 'support-team');
 await alex.api('POST', `/plugins/ticketding/topics/${t.tid}/notes`, { content: 'Regional endpoint bug, fixed in next release.' });
 check('note count', (await alex.api('GET', `/plugins/ticketding/tickets/${t.tid}`)).noteCount, 1);
+const mdNote = (await alex.api('POST', `/plugins/ticketding/topics/${t.tid}/notes`, { content: 'See **this** https://example.com/x <script>alert(1)</script>' })).note;
+check('note renders markdown, links and strips scripts', [mdNote.contentHtml.includes('<strong>this</strong>'), mdNote.contentHtml.includes('href="https://example.com/x"'), mdNote.contentHtml.includes('<script')], [true, true, false]);
+const mdListed = (await alex.api('GET', `/plugins/ticketding/topics/${t.tid}/notes`)).notes.find(x => parseInt(x.noteId, 10) === parseInt(mdNote.noteId, 10));
+check('listed note carries contentHtml', mdListed.contentHtml, mdNote.contentHtml);
+await alex.api('DELETE', `/plugins/ticketding/topics/${t.tid}/notes/${mdNote.noteId}`);
 let forbidden = false;
 try { await mara.api('GET', `/plugins/ticketding/topics/${t.tid}/notes`); } catch { forbidden = true; }
 check('customer cannot read notes', forbidden, true);

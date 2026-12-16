@@ -33,7 +33,7 @@ Prefix `/api/v3/plugins/ticketding`. "Staff" per ACP settings.
 | PUT | `/tickets/:tid/convert` `{ isTicket }` | staff |
 | PUT / DELETE | `/tickets/:tid/answer` `{ pid }` | author (if enabled) or staff |
 | GET / PUT / DELETE | `/topics/:tid/assignee` `{ type, id }` | staff |
-| GET / POST | `/topics/:tid/notes` `{ content }` | staff |
+| GET / POST | `/topics/:tid/notes` `{ content }` (notes come back with `contentHtml`, parsed via `filter:parse.raw`) | staff |
 | DELETE | `/topics/:tid/notes/:noteId` | staff |
 | GET | `/assignable-users`, `/groups/search?query` | staff |
 | POST | `/automation/run` | admin |

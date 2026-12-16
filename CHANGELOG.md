@@ -36,4 +36,5 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- Internal notes render Markdown and clickable links like post content, through the same parse and sanitize pipeline.
 - Global moderators missing from the assignable users list on NodeBB 4.17.0, which renamed the group to `global-moderators`.
