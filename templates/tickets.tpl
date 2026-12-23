@@ -54,9 +54,9 @@
 					<option value="{./id}">{tx(./label)}</option>
 					{{{ end }}}
 				</select>
-				<button type="button" class="btn btn-sm btn-light" data-bulk="assign-me">{{tx("ticketding:dashboard.assign-me")}}</button>
-				<button type="button" class="btn btn-sm btn-light" data-bulk="assign">{{tx("ticketding:dashboard.assign")}}</button>
-				<button type="button" class="btn btn-sm btn-light" data-bulk="unassign">{{tx("ticketding:dashboard.unassign")}}</button>
+				<button type="button" class="btn btn-sm btn-ghost border" data-bulk="assign-me">{{tx("ticketding:dashboard.assign-me")}}</button>
+				<button type="button" class="btn btn-sm btn-ghost border" data-bulk="assign">{{tx("ticketding:dashboard.assign")}}</button>
+				<button type="button" class="btn btn-sm btn-ghost border" data-bulk="unassign">{{tx("ticketding:dashboard.unassign")}}</button>
 				<button type="button" class="btn btn-sm btn-link" data-bulk="clear">{{tx("ticketding:dashboard.clear")}}</button>
 			</div>
 
