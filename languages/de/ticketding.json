@@ -59,6 +59,7 @@
 	"dashboard.total": "%1 Tickets",
 	"bar.label": "Ticket",
 	"bar.since": "seit",
+	"bar.status-changed": "Status geändert",
 	"bar.staff": "Team",
 	"bar.change-status": "Status ändern",
 	"bar.assign": "Zuweisen",

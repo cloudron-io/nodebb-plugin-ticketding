@@ -36,6 +36,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- Ticket bar readable on dark Bootswatch skins (Cyborg, Darkly, Quartz, Slate, Solar, Superhero, Vapor): background, text and staff buttons follow the skin colours instead of fixed light ones. The same applies to the "needs reply" rows on the dashboard.
+- The ticket bar no longer repeats the status badge that the topic header already shows; it says when the status changed. On mobile the bar text wraps as one line of text. Guests who do not see header badges still get the badge in the bar.
 - The internal notes count on the topic buttons updates when a note is added or deleted, without a page reload.
 - Internal notes render Markdown and clickable links like post content, through the same parse and sanitize pipeline.
 - Global moderators missing from the assignable users list on NodeBB 4.17.0, which renamed the group to `global-moderators`.

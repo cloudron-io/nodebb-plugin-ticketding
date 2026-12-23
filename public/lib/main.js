@@ -63,8 +63,8 @@
 	async function staffButtons(staff) {
 		const assignLabel = staff.assignee ? assigneeHtml(staff.assignee) : `<span class="text-danger">${escapeHtml(await tr('bar.not-assigned'))}</span>`;
 		const notesLabel = await translator.translate(`[[ticketding:bar.notes, ${staff.noteCount || 0}]]`);
-		return `<button type="button" class="btn btn-sm btn-light border ticketding-open-assign d-inline-flex align-items-center gap-1">${assignLabel}</button>
-			<button type="button" class="btn btn-sm btn-light border ticketding-open-notes"><i class="fa fa-note-sticky text-warning"></i> ${escapeHtml(notesLabel)}</button>`;
+		return `<button type="button" class="btn btn-sm btn-ghost border ticketding-open-assign d-inline-flex align-items-center gap-1">${assignLabel}</button>
+			<button type="button" class="btn btn-sm btn-ghost border ticketding-open-notes"><i class="fa fa-note-sticky text-warning"></i> ${escapeHtml(notesLabel)}</button>`;
 	}
 
 	// Not a ticket: staff still see assignment and notes, as with nodebb-plugin-internalnotes
@@ -80,7 +80,7 @@
 			<div class="d-flex flex-wrap align-items-center gap-2">
 				<span class="text-uppercase fw-bold small ticketding-staff-label">${escapeHtml(await tr('bar.staff'))}</span>
 				${await staffButtons(staff)}
-				<button type="button" class="btn btn-sm btn-light border ticketding-convert ms-auto"><i class="fa fa-ticket"></i> ${escapeHtml(await tr('tool.make-ticket'))}</button>
+				<button type="button" class="btn btn-sm btn-ghost border ticketding-convert ms-auto"><i class="fa fa-ticket"></i> ${escapeHtml(await tr('tool.make-ticket'))}</button>
 			</div>`;
 		anchor.parentNode.insertBefore(bar, anchor);
 	}
@@ -103,22 +103,25 @@
 		}
 
 		const lines = [];
-		lines.push(await statusChip(ticket.status));
+		const headerChip = document.querySelector('[component="topic/labels"] .ticketding-status');
+		if (!headerChip) {
+			lines.push(await statusChip(ticket.status));
+		}
+		const meta = [];
 		if (ticket.statusAtISO) {
-			lines.push(`<span class="text-secondary small">${escapeHtml(await tr('bar.since'))} <span class="timeago" title="${ticket.statusAtISO}"></span></span>`);
+			meta.push(`${escapeHtml(await tr(headerChip ? 'bar.status-changed' : 'bar.since'))} <span class="timeago" title="${ticket.statusAtISO}"></span>`);
 		}
 		const isAuthor = parseInt(app.user.uid, 10) > 0 && parseInt(app.user.uid, 10) === parseInt(d.uid, 10);
 		const ageDays = ticket.statusAt ? (Date.now() - ticket.statusAt) / DAY : 0;
-		let hint = '';
 		if (ticket.status === 'waiting' && isAuthor) {
-			hint = await tr('bar.reply-needed');
+			meta.push(escapeHtml(await tr('bar.reply-needed')));
 		} else if (ticket.status === 'waiting' && ticket.staleAfterDays > 0) {
-			hint = await translator.translate(`[[ticketding:bar.stale-in, ${Math.max(0, Math.ceil(ticket.staleAfterDays - ageDays))}]]`);
+			meta.push(escapeHtml(await translator.translate(`[[ticketding:bar.stale-in, ${Math.max(0, Math.ceil(ticket.staleAfterDays - ageDays))}]]`)));
 		} else if (ticket.status === 'stale' && ticket.closeAfterDays > 0) {
-			hint = await translator.translate(`[[ticketding:bar.close-in, ${Math.max(0, Math.ceil(ticket.closeAfterDays - ageDays))}]]`);
+			meta.push(escapeHtml(await translator.translate(`[[ticketding:bar.close-in, ${Math.max(0, Math.ceil(ticket.closeAfterDays - ageDays))}]]`)));
 		}
-		if (hint) {
-			lines.push(`<span class="small text-secondary">· ${escapeHtml(hint)}</span>`);
+		if (meta.length) {
+			lines.push(`<span class="small ticketding-muted">${meta.join(' · ')}</span>`);
 		}
 		if (ticket.answerPid) {
 			lines.push(`<a class="small ms-auto" href="${config.relative_path}/post/${ticket.answerPid}"><i class="fa fa-check"></i> ${escapeHtml(await tr('bar.jump-to-answer'))}</a>`);
@@ -132,7 +135,7 @@
 				<div class="d-flex flex-wrap align-items-center gap-2 mt-2">
 					<span class="text-uppercase fw-bold small ticketding-staff-label">${escapeHtml(await tr('bar.staff'))}</span>
 					<div class="dropdown">
-						<button type="button" class="btn btn-sm btn-light border dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false">${escapeHtml(await tr('bar.change-status'))}</button>
+						<button type="button" class="btn btn-sm btn-ghost border dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false">${escapeHtml(await tr('bar.change-status'))}</button>
 						<ul class="dropdown-menu">${statusItems}</ul>
 					</div>
 					${await staffButtons(staff)}
@@ -186,6 +189,15 @@
 		return row;
 	}
 
+	async function updateHeaderChip(status) {
+		const chip = document.querySelector('[component="topic/labels"] .ticketding-status');
+		if (!chip) {
+			return;
+		}
+		chip.className = chip.className.replace(/ticketding-status-\w+/, `ticketding-status-${status}`);
+		chip.innerHTML = `<i class="fa ${ICONS[status]}"></i><span> ${escapeHtml(await tr(`status.${status}`))}</span>`;
+	}
+
 	function statusApplied(status) {
 		const ticket = data().ticketding;
 		if (!status || !ticket || !isTopicPage()) {
@@ -194,6 +206,7 @@
 		ticket.status = status;
 		ticket.statusAt = Date.now();
 		ticket.statusAtISO = new Date().toISOString();
+		updateHeaderChip(status);
 		renderTicketBar();
 		renderQuickReplyControls();
 	}
